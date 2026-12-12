@@ -109,6 +109,7 @@ function createApp({ canvas, renderer, onSound }) {
     const reviewBanner = document.getElementById('review-banner');
     const reviewBannerText = document.getElementById('review-banner-text');
     const reviewLiveBtn = document.getElementById('review-live-btn');
+    const newGameBar = document.getElementById('new-game-bar');
     const reviewNav = document.getElementById('review-nav');
     const navFirstBtn = document.getElementById('nav-first');
     const navPrevBtn = document.getElementById('nav-prev');
@@ -339,18 +340,25 @@ function createApp({ canvas, renderer, onSound }) {
         const reviewing = reviewPly !== null;
 
         reviewNav.hidden = !reviewing && !sharedGame;
-        shareRow.hidden = !(phase === 'over' || reviewing || sharedGame);
+        shareRow.hidden = !(phase === 'over' || (reviewing && !sharedGame));
         resignBtn.disabled = phase === 'setup';
 
         if (reviewing) {
             reviewBanner.hidden = false;
-            reviewBannerText.textContent = `Reviewing move ${Math.ceil(reviewPly / 2)} of ${Math.ceil(history.length / 2)}.`;
+            reviewBannerText.textContent = reviewPly === 0
+                ? 'Reviewing the start position.'
+                : `Reviewing move ${Math.ceil(reviewPly / 2)} of ${Math.ceil(history.length / 2)}.`;
         } else if (sharedGame) {
             reviewBanner.hidden = false;
-            reviewBannerText.textContent = 'Viewing a shared game — press New game to play.';
+            reviewBannerText.textContent = 'Viewing a shared game — step through with the review arrows.';
         } else {
             reviewBanner.hidden = true;
         }
+
+        newGameBar.hidden = sharedGame;
+        resignBtn.hidden = sharedGame;
+        reviewLiveBtn.hidden = reviewBanner.hidden;
+        reviewLiveBtn.textContent = sharedGame ? 'Play your own game' : 'Return to game';
     }
 
     /**
@@ -367,7 +375,7 @@ function createApp({ canvas, renderer, onSound }) {
         render();
 
         if (ply !== null) {
-            announce(`Reviewing move ${Math.ceil(ply / 2)}.`);
+            announce(ply === 0 ? 'Reviewing the start position.' : `Reviewing move ${Math.ceil(ply / 2)}.`);
         }
     }
 
@@ -1286,8 +1294,8 @@ function createApp({ canvas, renderer, onSound }) {
 
         sharedGame = true;
         phase = 'shared';
-        setStatus('Viewing a shared game — press New game to play.');
-        updatePanels();
+        setStatus('Viewing a shared game — step through with the review arrows.');
+        setReview(0);
 
         return true;
     }
@@ -1313,7 +1321,13 @@ function createApp({ canvas, renderer, onSound }) {
     worker.addEventListener('message', onWorkerMessage);
     resignBtn.addEventListener('click', onResignClick);
     newGameBtn.addEventListener('click', () => startGame({ side: sideSelect.value, tcKey: tcSelect.value }));
-    reviewLiveBtn.addEventListener('click', () => setReview(null));
+    reviewLiveBtn.addEventListener('click', () => {
+        if (sharedGame) {
+            location.href = location.pathname;
+        } else {
+            setReview(null);
+        }
+    });
     navFirstBtn.addEventListener('click', () => setReview(navPly(reviewPly === null ? history.length : reviewPly, history.length, 'first')));
     navPrevBtn.addEventListener('click', () => setReview(navPly(reviewPly === null ? history.length : reviewPly, history.length, 'prev')));
     navNextBtn.addEventListener('click', () => setReview(navPly(reviewPly === null ? history.length : reviewPly, history.length, 'next')));
