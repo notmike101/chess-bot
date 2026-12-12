@@ -1,8 +1,9 @@
 /* Chess piece outlines: the Cburnett chess set (CC-BY-SA 3.0, author
    Cburnett, published on Wikipedia), as shipped in lichess-org/lila under
    public/piece/cburnett — the same set chess.com renders. Each piece is a
-   list of SVG paths in a 45x45 viewBox, resolved against the set's group
-   defaults. Generated once from the upstream SVGs; do not hand-edit. */
+   list of SVG paths in a 45x45 viewBox, resolved against the set's nested
+   group defaults and the SVG initial values. Generated once from the
+   upstream SVGs; do not hand-edit. */
 
 /**
  * One resolved path: `d` is the SVG path data; `fill`/`stroke` are colors or
@@ -26,9 +27,9 @@
  */
 export const PIECE_ART = {
     bB: [
-        { d: 'M9 36c3.4-1 10.1.4 13.5-2 3.4 2.4 10.1 1 13.5 2 0 0 1.6.5 3 2-.7 1-1.6 1-3 .5-3.4-1-10.1.5-13.5-1-3.4 1.5-10.1 0-13.5 1-1.4.5-2.3.5-3-.5 1.4-2 3-2 3-2z', fill: 'none', stroke: '#000', sw: 1.5, cap: 'round', join: 'round', rule: 'evenodd' },
-        { d: 'M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z', fill: 'none', stroke: '#000', sw: 1.5, cap: 'round', join: 'round', rule: 'evenodd' },
-        { d: 'M25 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z', fill: 'none', stroke: '#000', sw: 1.5, cap: 'round', join: 'round', rule: 'evenodd' },
+        { d: 'M9 36c3.4-1 10.1.4 13.5-2 3.4 2.4 10.1 1 13.5 2 0 0 1.6.5 3 2-.7 1-1.6 1-3 .5-3.4-1-10.1.5-13.5-1-3.4 1.5-10.1 0-13.5 1-1.4.5-2.3.5-3-.5 1.4-2 3-2 3-2z', fill: '#000', stroke: '#000', sw: 1.5, cap: 'butt', join: 'round', rule: 'evenodd' },
+        { d: 'M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z', fill: '#000', stroke: '#000', sw: 1.5, cap: 'butt', join: 'round', rule: 'evenodd' },
+        { d: 'M25 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z', fill: '#000', stroke: '#000', sw: 1.5, cap: 'butt', join: 'round', rule: 'evenodd' },
         { d: 'M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5', fill: 'none', stroke: '#ececec', sw: 1.5, cap: 'round', join: 'miter', rule: 'evenodd' },
     ],
     bK: [
@@ -46,24 +47,24 @@ export const PIECE_ART = {
         { d: 'm24.55 10.4-.45 1.45.5.15c3.15 1 5.65 2.49 7.9 6.75S35.75 29.06 35.25 39l-.05.5h2.25l.05-.5c.5-10.06-.88-16.85-3.25-21.34s-5.79-6.64-9.19-7.16z', fill: '#ececec', stroke: 'none', sw: 1.5, cap: 'round', join: 'round', rule: 'evenodd' },
     ],
     bP: [
-        { d: 'M22.5 9a4 4 0 0 0-3.22 6.38 6.48 6.48 0 0 0-.87 10.65c-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47a6.46 6.46 0 0 0-.87-10.65A4.01 4.01 0 0 0 22.5 9z', fill: 'none', stroke: '#000', sw: 1.5, cap: 'round', join: 'miter', rule: 'nonzero' },
+        { d: 'M22.5 9a4 4 0 0 0-3.22 6.38 6.48 6.48 0 0 0-.87 10.65c-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47a6.46 6.46 0 0 0-.87-10.65A4.01 4.01 0 0 0 22.5 9z', fill: '#000', stroke: '#000', sw: 1.5, cap: 'round', join: 'miter', rule: 'nonzero' },
     ],
     bQ: [
-        { d: 'M9 26c8.5-1.5 21-1.5 27 0l2.5-12.5L31 25l-.3-14.1-5.2 13.6-3-14.5-3 14.5-5.2-13.6L14 25 6.5 13.5z', fill: 'none', stroke: '#000', sw: 1.5, cap: 'butt', join: 'round', rule: 'evenodd' },
-        { d: 'M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z', fill: 'none', stroke: '#000', sw: 1.5, cap: 'butt', join: 'round', rule: 'evenodd' },
+        { d: 'M9 26c8.5-1.5 21-1.5 27 0l2.5-12.5L31 25l-.3-14.1-5.2 13.6-3-14.5-3 14.5-5.2-13.6L14 25 6.5 13.5z', fill: '#000', stroke: '#000', sw: 1.5, cap: 'butt', join: 'round', rule: 'evenodd' },
+        { d: 'M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z', fill: '#000', stroke: '#000', sw: 1.5, cap: 'butt', join: 'round', rule: 'evenodd' },
         { d: 'M11 38.5a35 35 1 0 0 23 0', fill: 'none', stroke: '#000', sw: 1.5, cap: 'butt', join: 'round', rule: 'evenodd' },
         { d: 'M11 29a35 35 1 0 1 23 0m-21.5 2.5h20m-21 3a35 35 1 0 0 22 0m-23 3a35 35 1 0 0 24 0', fill: 'none', stroke: '#ececec', sw: 1.5, cap: 'round', join: 'round', rule: 'evenodd' },
     ],
     bR: [
-        { d: 'M9 39h27v-3H9zm3.5-7 1.5-2.5h17l1.5 2.5zm-.5 4v-4h21v4z', fill: 'none', stroke: '#000', sw: 1.5, cap: 'butt', join: 'round', rule: 'evenodd' },
-        { d: 'M14 29.5v-13h17v13z', fill: 'none', stroke: '#000', sw: 1.5, cap: 'butt', join: 'miter', rule: 'evenodd' },
-        { d: 'M14 16.5 11 14h23l-3 2.5zM11 14V9h4v2h5V9h5v2h5V9h4v5z', fill: 'none', stroke: '#000', sw: 1.5, cap: 'butt', join: 'round', rule: 'evenodd' },
+        { d: 'M9 39h27v-3H9zm3.5-7 1.5-2.5h17l1.5 2.5zm-.5 4v-4h21v4z', fill: '#000', stroke: '#000', sw: 1.5, cap: 'butt', join: 'round', rule: 'evenodd' },
+        { d: 'M14 29.5v-13h17v13z', fill: '#000', stroke: '#000', sw: 1.5, cap: 'butt', join: 'miter', rule: 'evenodd' },
+        { d: 'M14 16.5 11 14h23l-3 2.5zM11 14V9h4v2h5V9h5v2h5V9h4v5z', fill: '#000', stroke: '#000', sw: 1.5, cap: 'butt', join: 'round', rule: 'evenodd' },
         { d: 'M12 35.5h21m-20-4h19m-18-2h17m-17-13h17M11 14h23', fill: 'none', stroke: '#ececec', sw: 1, cap: 'round', join: 'miter', rule: 'evenodd' },
     ],
     wB: [
-        { d: 'M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.35.49-2.32.47-3-.5 1.35-1.94 3-2 3-2z', fill: 'none', stroke: '#000', sw: 1.5, cap: 'round', join: 'round', rule: 'evenodd' },
-        { d: 'M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z', fill: 'none', stroke: '#000', sw: 1.5, cap: 'round', join: 'round', rule: 'evenodd' },
-        { d: 'M25 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z', fill: 'none', stroke: '#000', sw: 1.5, cap: 'round', join: 'round', rule: 'evenodd' },
+        { d: 'M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.35.49-2.32.47-3-.5 1.35-1.94 3-2 3-2z', fill: '#fff', stroke: '#000', sw: 1.5, cap: 'butt', join: 'round', rule: 'evenodd' },
+        { d: 'M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z', fill: '#fff', stroke: '#000', sw: 1.5, cap: 'butt', join: 'round', rule: 'evenodd' },
+        { d: 'M25 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z', fill: '#fff', stroke: '#000', sw: 1.5, cap: 'butt', join: 'round', rule: 'evenodd' },
         { d: 'M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5', fill: 'none', stroke: '#000', sw: 1.5, cap: 'round', join: 'miter', rule: 'evenodd' },
     ],
     wK: [
