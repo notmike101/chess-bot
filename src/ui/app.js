@@ -11,6 +11,9 @@ import {
 import {
     BISHOP,
     BLACK,
+    FLAG_CASTLE_K,
+    FLAG_CASTLE_Q,
+    FLAG_EP,
     KING,
     KNIGHT,
     QUEEN,
@@ -121,6 +124,7 @@ function createApp({ canvas, renderer, onSound }) {
     let resignTimer = 0;
     let clock = createClock(TIME_CONTROLS[tcKey]);
     let lastClockPaint = 0;
+    const lowtimeFired = new Set();
 
     const worker = new Worker(new URL('../engine/worker.js', import.meta.url), { type: 'module' });
 
@@ -355,6 +359,7 @@ function createApp({ canvas, renderer, onSound }) {
     function clockLoop(now) {
         if (phase === 'user' || phase === 'botThinking') {
             tickClock(clock, state.turn, now);
+            checkLowTime(state.turn);
 
             const faller = flagFall(clock);
 
@@ -400,7 +405,7 @@ function createApp({ canvas, renderer, onSound }) {
             announce('Draw on time. Game over.');
         }
 
-        onSound?.('gameover');
+        onSound?.(overSound(result));
         updatePanels();
         render();
     }
@@ -493,10 +498,68 @@ function createApp({ canvas, renderer, onSound }) {
         const fen = fenOf(state);
 
         hashCounts.set(fen, (hashCounts.get(fen) ?? 0) + 1);
-        onSound?.(move.captured ? 'capture' : 'move');
+        playMoveSounds(move);
         updatePanels();
 
         return san;
+    }
+
+    /**
+     * Fire the sound effect for one applied move: base thock, promotion
+     * sweep, then a check blip when the move checks the opponent.
+     *
+     * @param {import('../engine/board.js').Move} move - move just played
+     * @returns {void}
+     */
+    function playMoveSounds(move) {
+        if (move.captured !== 0 || move.flag === FLAG_EP) {
+            onSound?.('capture');
+        } else if (move.flag === FLAG_CASTLE_K || move.flag === FLAG_CASTLE_Q) {
+            onSound?.('castle');
+        } else {
+            onSound?.('move');
+        }
+
+        if (move.promo !== 0) {
+            onSound?.('promote');
+        }
+
+        if (inCheck(state, state.turn)) {
+            onSound?.('check');
+        }
+    }
+
+    /**
+     * Map a finished-game result to the user's win/lose/draw sound name.
+     *
+     * @param {string|null} outcome - result token ('white', 'black' or 'draw')
+     * @returns {string} sound name
+     */
+    function overSound(outcome) {
+        if (outcome === 'draw') {
+            return 'draw';
+        }
+
+        return outcome === (userColor === WHITE ? 'white' : 'black') ? 'win' : 'lose';
+    }
+
+    /**
+     * Play the low-time beep once per side when their clock drops to 10 s.
+     *
+     * @param {number} color - side to move whose clock just ticked
+     * @returns {void}
+     */
+    function checkLowTime(color) {
+        if (lowtimeFired.has(color)) {
+            return;
+        }
+
+        const ms = color === WHITE ? clock.whiteMs : clock.blackMs;
+
+        if (ms <= 10_000) {
+            lowtimeFired.add(color);
+            onSound?.('lowtime');
+        }
     }
 
     /**
@@ -514,7 +577,7 @@ function createApp({ canvas, renderer, onSound }) {
             result = over.result;
             setStatus(resultText(over));
             announce(`${resultText(over)} Game over.`);
-            onSound?.('gameover');
+            onSound?.(overSound(over.result));
             updatePanels();
             render();
 
@@ -1048,6 +1111,7 @@ function createApp({ canvas, renderer, onSound }) {
         hashCounts = new Map([[startFen, 1]]);
         result = null;
         reviewPly = null;
+        lowtimeFired.clear();
         sharedGame = false;
         selected = -1;
         legalMoves = [];

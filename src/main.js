@@ -1,4 +1,5 @@
 /* Boot: renderer init, controller handoff, error path, resize wiring. */
+import { createAudio } from './audio.js';
 import { decodeShare } from './pgn.js';
 import { createRenderer } from './render/gpu.js';
 import { createApp } from './ui/app.js';
@@ -18,7 +19,27 @@ async function boot() {
 
         renderer.resize();
 
-        const app = createApp({ canvas, renderer });
+        const audio = createAudio();
+
+        wireMute(audio);
+        globalThis.addEventListener('pointerdown', () => {
+            audio.unlock();
+        }, { once: true });
+        globalThis.addEventListener('keydown', () => {
+            audio.unlock();
+        }, { once: true });
+
+        /**
+         * Route controller sound events to the synth.
+         *
+         * @param {string} name - sound recipe name
+         * @returns {void}
+         */
+        function onSound(name) {
+            audio.play(name);
+        }
+
+        const app = createApp({ canvas, renderer, onSound });
 
         loadHash(app);
         globalThis.addEventListener('hashchange', () => {
@@ -55,6 +76,33 @@ function loadHash(app) {
     } else {
         console.warn('Ignoring malformed share hash.');
     }
+}
+
+/**
+ * Wire the mute button: toggle persisted mute and mirror it in label and ARIA.
+ *
+ * @param {object} audio - audio controller from createAudio
+ * @returns {void}
+ */
+function wireMute(audio) {
+    const btn = document.getElementById('mute-btn');
+
+    /**
+     * Mirror the current mute state into the button.
+     *
+     * @returns {void}
+     */
+    function paint() {
+        btn.setAttribute('aria-pressed', String(audio.isMuted()));
+        btn.textContent = audio.isMuted() ? 'Sound: off' : 'Sound: on';
+    }
+
+    btn.addEventListener('click', () => {
+        audio.setMuted(!audio.isMuted());
+        paint();
+    });
+
+    paint();
 }
 
 boot();
