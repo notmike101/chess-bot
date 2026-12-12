@@ -320,6 +320,7 @@ function createApp({ canvas, renderer, onSound }) {
 
         reviewNav.hidden = !reviewing && !sharedGame;
         shareRow.hidden = !(phase === 'over' || reviewing || sharedGame);
+        resignBtn.disabled = phase === 'setup';
 
         if (reviewing) {
             reviewBanner.hidden = false;
@@ -712,6 +713,10 @@ function createApp({ canvas, renderer, onSound }) {
      * @returns {void}
      */
     function onCanvasKeydown(event) {
+        if (phase !== 'user') {
+            return;
+        }
+
         const steps = {
             ArrowUp: [0, -1],
             ArrowDown: [0, 1],
@@ -1061,7 +1066,7 @@ function createApp({ canvas, renderer, onSound }) {
      * @returns {void}
      */
     function onResignClick() {
-        if (phase === 'over') {
+        if (phase === 'over' || phase === 'setup') {
             return;
         }
 
@@ -1374,7 +1379,13 @@ function createApp({ canvas, renderer, onSound }) {
     buildPromoButtons();
     globalThis.__chessbot = Object.freeze({ playUci, snapshot, loadGame, loadShared });
     requestAnimationFrame(clockLoop);
-    startGame({ side: sideSelect.value, tcKey: tcSelect.value });
+    /* No game until asked: the board waits in a setup phase with frozen
+       clocks until the New game button is pressed. */
+    phase = 'setup';
+    setStatus('Pick a side and time control, then press New game.');
+    announce('Chess bot ready. Press New game to start a game.');
+    updatePanels();
+    render();
 
     return { startGame, render, playUci, snapshot, loadShared };
 }
