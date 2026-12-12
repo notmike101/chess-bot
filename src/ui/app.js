@@ -183,7 +183,7 @@ function createApp({ canvas, renderer, onSound }) {
      */
     function onBridgeConnect() {
         if (botMode === 'agent') {
-            bridge.send(makeHello({ botColor: userColor === WHITE ? 'w' : 'b', url: location.href }));
+            bridge.send(makeHello({ botColor: userColor === WHITE ? 'b' : 'w', url: location.href }));
             pushAgentState();
         }
     }
@@ -1268,7 +1268,7 @@ function createApp({ canvas, renderer, onSound }) {
         render();
 
         if (botMode === 'agent') {
-            bridge.send(makeHello({ botColor: userColor === WHITE ? 'w' : 'b', url: location.href }));
+            bridge.send(makeHello({ botColor: userColor === WHITE ? 'b' : 'w', url: location.href }));
             pushAgentState();
         }
     }
