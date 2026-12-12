@@ -308,7 +308,7 @@ async function firstFrame(port, role) {
 test('relay forwards agent frames to the page and enforces slots and caps', async (t) => {
     const port = 8791;
     const relay = startRelay(port);
-    t.after(() => relay.kill());
+    t.onTestFinished(() => relay.kill());
     await waitForUp(port);
 
     const pageFirst = fetch(`http://127.0.0.1:${port}/page/events`);
@@ -327,13 +327,11 @@ test('relay forwards agent frames to the page and enforces slots and caps', asyn
     const big = await fetch(`http://127.0.0.1:${port}/agent/send`, { method: 'POST', body: 'x'.repeat(5000) });
     assert.equal(big.status, 413);
 
-    const framePromise = firstFrame(port, 'page');
+    const pageFrame = pageFirst.then((res) => res.body.getReader().read()).then(({ value }) => new TextDecoder().decode(value));
     await delay(100);
     await fetch(`http://127.0.0.1:${port}/agent/send`, { method: 'POST', body: JSON.stringify({ v: 1, type: 'move', uci: 'e7e5' }) });
-    assert.equal(await framePromise, JSON.stringify({ v: 1, type: 'move', uci: 'e7e5' }));
+    assert.equal((await pageFrame).split('data: ')[1].trim(), JSON.stringify({ v: 1, type: 'move', uci: 'e7e5' }));
 
-    const pageRes = await pageFirst;
-    pageRes.body.getReader().cancel();
     const agentRes = await agentFirst;
     agentRes.body.getReader().cancel();
 });
@@ -342,7 +340,7 @@ test('relay forwards agent frames to the page and enforces slots and caps', asyn
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run test/relay.test.js`
-Expected: FAIL — `public/agent-relay.mjs` missing (spawn exits, fetch refused).
+Expected: FAIL — relay module missing: the spawned process dies and `waitForUp` never connects.
 
 - [ ] **Step 3: Write minimal implementation**
 
@@ -386,6 +384,7 @@ function stream(role, res) {
         'Cache-Control': 'no-store',
         Connection: 'keep-alive',
     });
+    res.flushHeaders();
 
     if (role === 'page') {
         pageRes = res;
