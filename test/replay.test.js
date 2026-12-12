@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { generateMoves, parseFen, sanOf } from '../src/engine/board.js';
 import { replaySan, tokenizeMovetext } from '../tools/replay.mjs';
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { evalBarFraction, formatClockMs } from '../src/ui/format.js';
 import { navPly } from '../src/ui/panels.js';
 

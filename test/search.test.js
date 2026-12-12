@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { generateMoves, makeMove, parseFen } from '../src/engine/board.js';
 import { evaluateWhite, pickMove, searchBest, SKILL_DEFAULTS } from '../src/engine/search.js';
 

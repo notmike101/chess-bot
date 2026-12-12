@@ -41,7 +41,7 @@ export default [
         ...asArray(jsdocConfig),
     ]),
     {
-        files: ['server.mjs', 'tools/**/*.mjs', 'test/**/*.js'],
+        files: ['tools/**/*.mjs', 'test/**/*.js'],
         languageOptions: {
             globals: { ...globals.node },
         },
@@ -57,5 +57,11 @@ export default [
         languageOptions: {
             globals: { ...globals.browser, Worker: 'readonly', OffscreenCanvas: 'readonly' },
         },
+    },
+
+    {
+        /* Build config: `vite` resolves through package exports the import
+           plugin's resolver does not model. */
+        ignores: ['vite.config.js'],
     },
 ];
