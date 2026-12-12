@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chess Bot — play ~1000 ELO</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>Chess Bot <span class="muted">(~1000)</span></h1>
+  </header>
+  <main>
+    <div id="board-area">
+      <div id="eval-bar" aria-hidden="true"><div id="eval-fill"></div></div>
+      <div id="board-frame">
+        <canvas id="board-canvas" tabindex="0"
+                aria-roledescription="chess board"
+                aria-label="Chess board. Use arrow keys to move the cursor, Enter to select and move."></canvas>
+        <div id="webgpu-error" hidden></div>
+        <div id="review-banner" hidden>
+          <span id="review-banner-text"></span>
+          <button id="review-live-btn" type="button">Return to game</button>
+        </div>
+        <div id="promotion-modal" role="dialog" aria-modal="true"
+             aria-label="Choose promotion piece" hidden>
+          <div id="promotion-options"></div>
+        </div>
+      </div>
+    </div>
+    <aside id="panel" aria-label="Game panel">
+      <div class="player-card" id="card-top">
+        <span class="player-name" id="name-top"></span>
+        <span class="captured" id="captured-top" aria-label="Pieces captured by the top player"></span>
+        <span class="clock" id="clock-top"></span>
+      </div>
+      <ol id="move-list" aria-label="Move list"></ol>
+      <div class="player-card" id="card-bottom">
+        <span class="player-name" id="name-bottom"></span>
+        <span class="captured" id="captured-bottom" aria-label="Pieces captured by the bottom player"></span>
+        <span class="clock" id="clock-bottom"></span>
+      </div>
+      <div id="new-game-bar">
+        <label>Side
+          <select id="side-select">
+            <option value="white" selected>White</option>
+            <option value="black">Black</option>
+            <option value="random">Random</option>
+          </select>
+        </label>
+        <label>Time
+          <select id="tc-select">
+            <option value="unlimited">Unlimited</option>
+            <option value="3+2">3 + 2</option>
+            <option value="5+0" selected>5 + 0</option>
+            <option value="10+0">10 + 0</option>
+          </select>
+        </label>
+        <button id="new-game-btn" type="button">New game</button>
+      </div>
+      <div id="controls">
+        <button id="undo-btn" type="button">Undo</button>
+        <button id="resign-btn" type="button">Resign</button>
+        <button id="mute-btn" type="button" aria-pressed="false">Sound: on</button>
+      </div>
+      <div id="review-nav" hidden>
+        <button id="nav-first" type="button" aria-label="First position">&#x23EE;</button>
+        <button id="nav-prev" type="button" aria-label="Previous position">&#x25C0;</button>
+        <button id="nav-next" type="button" aria-label="Next position">&#x25B6;</button>
+        <button id="nav-last" type="button" aria-label="Last position">&#x23ED;</button>
+      </div>
+      <div id="share-row" hidden>
+        <button id="copy-link-btn" type="button">Copy link</button>
+        <button id="copy-pgn-btn" type="button">Copy PGN</button>
+        <button id="download-pgn-btn" type="button">Download PGN</button>
+      </div>
+      <p id="status" role="status"></p>
+    </aside>
+  </main>
+  <div id="sr-live" class="visually-hidden" aria-live="polite"></div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

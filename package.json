@@ -1,0 +1,25 @@
+{
+  "name": "chess-bot",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "lint": "eslint . --max-warnings 0",
+    "test": "node --test test/",
+    "selfplay": "node tools/selfplay.mjs"
+  },
+  "devDependencies": {
+    "@eslint/compat": "^2.1.1",
+    "@eslint/js": "^10.0.1",
+    "@notmike101/eslint-config-js": "^4.1.0",
+    "@notmike101/eslint-config-jsdoc": "^1.0.1",
+    "@stylistic/eslint-plugin": "^6.1.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-import": "^2.32.0",
+    "eslint-plugin-jsdoc": "^65.8.0",
+    "eslint-plugin-sort-class-members": "^1.22.1",
+    "eslint-plugin-unicorn": "^64.0.0",
+    "globals": "^17.15.0"
+  }
+}
