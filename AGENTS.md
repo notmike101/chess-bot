@@ -42,6 +42,10 @@ scripts run the same engine headlessly for selfplay, calibration, and corpus fet
   `format.js` (clock/eval-bar pure helpers), `audio.js` (WebAudio blips).
 - `src/render/` — `gpu.js` (WebGPU), `pieces.js` (atlas builder),
   `piecePaths.js` (**generated** Cburnett art, CC-BY-SA; never hand-edit).
+- `src/agent/` — `protocol.js` (wire protocol v1 + validators), `bridge.js` (relay
+  client for the external-agent bot mode).
+- `public/` — `agent-relay.mjs` (dumb loopback relay, Node stdlib only),
+  `agents.md` (deployed agent guide served with the site).
 - `src/` top level — `main.js` (boot), `clock.js` (`TIME_CONTROLS`), `pgn.js`
   (PGN + share hash), `audio.js` lives under `ui/`.
 - `test/` — vitest suites (singular `test/`, not `tests/`).

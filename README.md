@@ -15,6 +15,7 @@ Play it live: https://notmike101.github.io/chess-bot/
   real game corpora instead of playing at full strength.
 - **Real board feel**: click-to-move or drag & drop with the piece visibly lifted,
   keyboard navigation, review navigation, promotion picker, clocks, eval bar.
+- **External agents can take the bot's seat** over a loopback relay (`agents.md` shipped with the site).
 
 ## Quick start
 
