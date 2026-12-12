@@ -1036,6 +1036,41 @@ function insufficientMaterial(state) {
 }
 
 /**
+ * Whether one side still has winning material for a timeout: a pawn, rook or
+ * queen; two or more minors; or exactly one minor while the opponent holds
+ * two or more non-king pieces.
+ *
+ * @param {State} state - position to inspect
+ * @param {number} color - side to check
+ * @returns {boolean} true when the side can still win on points
+ */
+function hasWinningMaterial(state, color) {
+    let majors = 0;
+    let minors = 0;
+    let opponentPieces = 0;
+
+    for (const piece of state.board) {
+        if (piece === 0) {
+            continue;
+        }
+
+        const type = typeOf(piece);
+
+        if (colorOf(piece) === color) {
+            if (type === PAWN || type === ROOK || type === QUEEN) {
+                majors += 1;
+            } else if (type === BISHOP || type === KNIGHT) {
+                minors += 1;
+            }
+        } else if (type !== KING) {
+            opponentPieces += 1;
+        }
+    }
+
+    return majors > 0 || minors >= 2 || (minors === 1 && opponentPieces >= 2);
+}
+
+/**
  * Classify a position for game-over purposes. Checks mate and stalemate
  * first, then the fifty-move rule, threefold repetition and insufficient
  * material, in that order.
@@ -1221,6 +1256,7 @@ export {
     unmakeMove,
     gameOver,
     insufficientMaterial,
+    hasWinningMaterial,
     sanOf,
     moveByUci,
 };

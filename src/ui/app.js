@@ -1,8 +1,17 @@
 /* Task 8 controller: selection and click-to-move, promotion modal, worker
    handoff, undo/resign, keyboard cursor skeleton, live announcements. */
 import {
+    applyIncrement,
+    createClock,
+    flagFall,
+    tickClock,
+    timeoutResult,
+    TIME_CONTROLS,
+} from '../clock.js';
+import {
     BISHOP,
     BLACK,
+    KING,
     KNIGHT,
     QUEEN,
     ROOK,
@@ -11,17 +20,21 @@ import {
     fenOf,
     gameOver,
     generateMoves,
+    hasWinningMaterial,
     inCheck,
     initialState,
     kingSquare,
     makeMove,
     moveByUci,
+    opposite,
     parseFen,
     sanOf,
     squareName,
     typeOf,
 } from '../engine/board.js';
+import { evaluateWhite, PIECE_VALUES } from '../engine/search.js';
 import { drawPiece } from '../render/pieces.js';
+import { renderCaptured, renderClocks, renderEvalBar, renderMoveList, setNames } from './panels.js';
 
 /* Promotion choices in chess.com button order. */
 const PROMO_TYPES = [QUEEN, ROOK, BISHOP, KNIGHT];
@@ -63,6 +76,14 @@ function createApp({ canvas, renderer, onSound }) {
     const newGameBtn = document.getElementById('new-game-btn');
     const sideSelect = document.getElementById('side-select');
     const tcSelect = document.getElementById('tc-select');
+    const moveListEl = document.getElementById('move-list');
+    const clockTop = document.getElementById('clock-top');
+    const clockBottom = document.getElementById('clock-bottom');
+    const capturedTop = document.getElementById('captured-top');
+    const capturedBottom = document.getElementById('captured-bottom');
+    const nameTop = document.getElementById('name-top');
+    const nameBottom = document.getElementById('name-bottom');
+    const evalFill = document.getElementById('eval-fill');
 
     const startFen = fenOf(initialState());
     const promoButtons = [];
@@ -84,7 +105,8 @@ function createApp({ canvas, renderer, onSound }) {
     let pendingPromo = null;
     let resignArmed = false;
     let resignTimer = 0;
-    let clock = { whiteMs: 0, blackMs: 0, incMs: 0, lastNow: 0, unlimited: true };
+    let clock = createClock(TIME_CONTROLS[tcKey]);
+    let lastClockPaint = 0;
 
     const worker = new Worker(new URL('../engine/worker.js', import.meta.url), { type: 'module' });
 
@@ -156,62 +178,130 @@ function createApp({ canvas, renderer, onSound }) {
      */
     function setClock(key) {
         tcKey = key;
-
-        if (key === 'unlimited') {
-            clock = { whiteMs: 0, blackMs: 0, incMs: 0, lastNow: performance.now(), unlimited: true };
-
-            return;
-        }
-
-        const [baseMin, incSec] = key.split('+').map(Number);
-
-        clock = {
-            whiteMs: baseMin * 60_000,
-            blackMs: baseMin * 60_000,
-            incMs: incSec * 1_000,
-            lastNow: performance.now(),
-            unlimited: false,
-        };
+        clock = createClock(TIME_CONTROLS[key]);
+        clock.lastNow = performance.now();
     }
 
     /**
-     * Deduct elapsed time from the side to move (no-op when unlimited).
+     * Total PIECE_VALUES of one color's non-king pieces on the board.
      *
-     * @returns {void}
+     * @param {number} color - side to sum
+     * @returns {number} material total in centipawn units
      */
-    function tickClock() {
-        const now = performance.now();
-        const elapsed = Math.max(0, now - clock.lastNow);
+    function materialTotal(color) {
+        let total = 0;
 
-        clock.lastNow = now;
-
-        if (clock.unlimited) {
-            return;
+        for (const piece of state.board) {
+            if (piece !== 0 && colorOf(piece) === color && typeOf(piece) !== KING) {
+                total += PIECE_VALUES[typeOf(piece)];
+            }
         }
 
-        if (state.turn === WHITE) {
-            clock.whiteMs = Math.max(0, clock.whiteMs - elapsed);
-        } else {
-            clock.blackMs = Math.max(0, clock.blackMs - elapsed);
-        }
+        return total;
     }
 
     /**
-     * Add the time control's increment to the side that just moved.
+     * Paint both clock faces for the current turn and flip orientation.
      *
-     * @param {import('../engine/board.js').Move} move - the move played
      * @returns {void}
      */
-    function addIncrement(move) {
-        if (clock.unlimited) {
-            return;
+    function paintClockFaces() {
+        const whiteEl = flipped ? clockTop : clockBottom;
+        const blackEl = flipped ? clockBottom : clockTop;
+
+        renderClocks(whiteEl, blackEl, clock, state.turn);
+    }
+
+    /**
+     * Refresh every side panel from controller state.
+     *
+     * @returns {void}
+     */
+    function updatePanels() {
+        const sanPairs = [];
+
+        for (let i = 0; i < history.length; i += 2) {
+            sanPairs.push({
+                white: history[i].san,
+                black: history[i + 1]?.san,
+            });
         }
 
-        if (colorOf(move.piece) === WHITE) {
-            clock.whiteMs += clock.incMs;
-        } else {
-            clock.blackMs += clock.incMs;
+        renderMoveList(moveListEl, sanPairs, history.length, null);
+
+        const topColor = opposite(userColor);
+        const topCaptured = history
+            .filter((entry) => entry.mover === topColor && entry.captured !== 0)
+            .map((entry) => entry.captured);
+        const bottomCaptured = history
+            .filter((entry) => entry.mover === userColor && entry.captured !== 0)
+            .map((entry) => entry.captured);
+        const diff = materialTotal(userColor) - materialTotal(topColor);
+
+        renderCaptured(capturedTop, topCaptured, diff < 0 ? Math.round(-diff / 100) : 0);
+        renderCaptured(capturedBottom, bottomCaptured, diff > 0 ? Math.round(diff / 100) : 0);
+        renderEvalBar(evalFill, evaluateWhite(state));
+        setNames(nameTop, nameBottom, { top: 'Chess Bot (~1000)', bottom: 'You' });
+        paintClockFaces();
+    }
+
+    /**
+     * Advance the clock every frame and repaint the faces at about 4 Hz.
+     *
+     * @param {number} now - rAF timestamp in ms
+     * @returns {void}
+     */
+    function clockLoop(now) {
+        if (phase !== 'over') {
+            tickClock(clock, state.turn, now);
+
+            const faller = flagFall(clock);
+
+            if (faller !== null) {
+                resolveTimeout(faller);
+            }
         }
+
+        if (now - lastClockPaint >= 250) {
+            lastClockPaint = now;
+            paintClockFaces();
+        }
+
+        requestAnimationFrame(clockLoop);
+    }
+
+    /**
+     * End the game on a flag fall: win for the opponent when they still hold
+     * winning material, draw otherwise.
+     *
+     * @param {number} faller - color whose flag fell
+     * @returns {void}
+     */
+    function resolveTimeout(faller) {
+        const winner = opposite(faller);
+        const decided = timeoutResult(faller, hasWinningMaterial(state, winner)) === 'win';
+        const winnerName = winner === WHITE ? 'White' : 'Black';
+        const userWins = winner === userColor;
+
+        phase = 'over';
+
+        if (decided) {
+            result = winner === WHITE ? 'white' : 'black';
+        } else {
+            result = 'draw';
+        }
+
+        if (decided) {
+            setStatus(`${winnerName} wins on time. ${userWins ? 'You win!' : 'You lose.'}`);
+            announce(`${winnerName} wins on time. Game over.`);
+        } else {
+            setStatus('Draw — timeout with no winning material on the board.');
+            announce('Draw on time. Game over.');
+        }
+
+        onSound?.('gameover');
+        updatePanels();
+        render();
     }
 
     /**
@@ -275,12 +365,12 @@ function createApp({ canvas, renderer, onSound }) {
     }
 
     /**
-     * Record and play one move (user or bot), then route to the next phase.
+     * Record one move and advance state, clocks, repetition hashes and panels.
      *
      * @param {import('../engine/board.js').Move} move - legal move to play
-     * @returns {void}
+     * @returns {string} SAN of the played move
      */
-    function commitMove(move) {
+    function applyMove(move) {
         const san = sanOf(state, move);
 
         history.push({
@@ -295,15 +385,27 @@ function createApp({ canvas, renderer, onSound }) {
             blackMs: clock.blackMs,
         });
 
-        tickClock();
+        tickClock(clock, state.turn, performance.now());
         makeMove(state, move);
-        addIncrement(move);
+        applyIncrement(clock, colorOf(move.piece));
 
         const fen = fenOf(state);
 
         hashCounts.set(fen, (hashCounts.get(fen) ?? 0) + 1);
         onSound?.(move.captured ? 'capture' : 'move');
+        updatePanels();
 
+        return san;
+    }
+
+    /**
+     * Play one move (user or bot), then route to the next phase.
+     *
+     * @param {import('../engine/board.js').Move} move - legal move to play
+     * @returns {void}
+     */
+    function commitMove(move) {
+        const san = applyMove(move);
         const over = gameOver(state, repetitionCount());
 
         if (over.over) {
@@ -771,6 +873,7 @@ function createApp({ canvas, renderer, onSound }) {
             requestBotMove();
         }
 
+        updatePanels();
         render();
     }
 
@@ -854,6 +957,7 @@ function createApp({ canvas, renderer, onSound }) {
             requestBotMove();
         }
 
+        updatePanels();
         render();
     }
 
@@ -875,6 +979,30 @@ function createApp({ canvas, renderer, onSound }) {
         }
 
         commitMove(move);
+
+        return true;
+    }
+
+    /**
+     * Test hook: replay a UCI list from the start position without bot moves.
+     *
+     * @param {string[]} uciList - UCI moves to apply in order
+     * @returns {boolean} false when a move was illegal
+     */
+    function loadGame(uciList) {
+        startGame({ side: 'white', tcKey: 'unlimited' });
+
+        for (const uci of uciList) {
+            const move = moveByUci(state, uci);
+
+            if (move === null) {
+                return false;
+            }
+
+            applyMove(move);
+        }
+
+        render();
 
         return true;
     }
@@ -909,7 +1037,8 @@ function createApp({ canvas, renderer, onSound }) {
     newGameBtn.addEventListener('click', () => startGame({ side: sideSelect.value, tcKey: tcSelect.value }));
 
     buildPromoButtons();
-    globalThis.__chessbot = Object.freeze({ playUci, snapshot });
+    globalThis.__chessbot = Object.freeze({ playUci, snapshot, loadGame });
+    requestAnimationFrame(clockLoop);
     startGame({ side: sideSelect.value, tcKey: tcSelect.value });
 
     return { startGame, render, playUci, snapshot };
