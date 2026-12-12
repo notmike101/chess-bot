@@ -487,6 +487,10 @@ function createApp({ canvas, renderer, onSound }) {
         onSound?.(overSound(result));
         updatePanels();
         render();
+
+        if (botMode === 'agent') {
+            bridge.send(makeGameover({ result: resultToken(), reason: 'timeout' }));
+        }
     }
 
     /**
@@ -1517,7 +1521,9 @@ function createApp({ canvas, renderer, onSound }) {
         botMode = botSelect.value;
 
         if (botMode === 'agent') {
+            gen += 1;
             tcSelect.value = 'unlimited';
+            setClock('unlimited');
             tcSelect.disabled = true;
             agentStatus.hidden = false;
             bridge.connect();

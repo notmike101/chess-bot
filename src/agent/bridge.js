@@ -13,6 +13,7 @@
 function createAgentBridge({ baseUrl = 'http://127.0.0.1:8787', onMessage, onStatus, onConnect }) {
     let source = null;
     let active = false;
+    let retryTimer = 0;
 
     /**
      * Open the event stream, retrying every 2 s while the bridge is active.
@@ -36,7 +37,7 @@ function createAgentBridge({ baseUrl = 'http://127.0.0.1:8787', onMessage, onSta
             onStatus('disconnected');
 
             if (active) {
-                setTimeout(connect, 2_000);
+                retryTimer = setTimeout(connect, 2_000);
             }
         });
     }
@@ -47,6 +48,7 @@ function createAgentBridge({ baseUrl = 'http://127.0.0.1:8787', onMessage, onSta
      * @returns {void}
      */
     function close() {
+        clearTimeout(retryTimer);
         active = false;
         source?.close();
         source = null;
