@@ -10,6 +10,7 @@ import {
     makeMove,
     parseFen,
     rankOf,
+    sanOf,
     typeOf,
     unmakeMove,
 } from '../src/engine/board.js';
@@ -240,4 +241,65 @@ test('no castling out of check', () => {
     const ucis = generateMoves(state).map((m) => uciOf(m));
 
     assert.ok(!ucis.includes('e1c1') && !ucis.includes('e1g1'));
+});
+
+test('SAN basics: pushes, captures, disambiguation', () => {
+    const state = parseFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+
+    assert.equal(sanOf(state, findMove(state, 'e2e4')), 'e4');
+    assert.equal(sanOf(state, findMove(state, 'g1f3')), 'Nf3');
+});
+
+test('SAN knight disambiguation by file', () => {
+    const state = parseFen('4k3/8/8/8/8/5N2/8/1N2K3 w - - 0 1');
+
+    assert.equal(sanOf(state, findMove(state, 'b1d2')), 'Nbd2');
+    assert.equal(sanOf(state, findMove(state, 'f3d2')), 'Nfd2');
+});
+
+test('SAN rook check suffix', () => {
+    const state = parseFen('3k4/8/8/8/8/8/8/R3K3 w - - 0 1');
+
+    /* Ra1-a8: check along rank 8 against the king on d8 (it escapes to d7). */
+    assert.equal(sanOf(state, findMove(state, 'a1a8')), 'Ra8+');
+});
+
+test('SAN castling', () => {
+    const state = parseFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+
+    for (const uci of ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'g8f6', 'e1g1']) {
+        makeMove(state, findMove(state, uci));
+    }
+
+    /* White just played O-O on the previous ply; assert from a fresh line instead. */
+    const fresh = parseFen('r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1');
+
+    assert.equal(sanOf(fresh, findMove(fresh, 'e1g1')), 'O-O');
+    assert.equal(sanOf(fresh, findMove(fresh, 'e1c1')), 'O-O-O');
+});
+
+test('SAN promotion with check', () => {
+    const state = parseFen('4k3/P7/8/8/8/8/8/4K3 w - - 0 1');
+
+    assert.equal(sanOf(state, findMove(state, 'a7a8q')), 'a8=Q+');
+});
+
+test('SAN scripted game (Italian setup with castling)', () => {
+    const state = parseFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+    const script = [
+        ['e2e4', 'e4'],
+        ['e7e5', 'e5'],
+        ['g1f3', 'Nf3'],
+        ['b8c6', 'Nc6'],
+        ['f1c4', 'Bc4'],
+        ['g8f6', 'Nf6'],
+        ['e1g1', 'O-O'],
+        ['f8c5', 'Bc5'],
+        ['c4b5', 'Bb5'],
+    ];
+
+    for (const [uci, san] of script) {
+        assert.equal(sanOf(state, findMove(state, uci)), san, uci);
+        makeMove(state, findMove(state, uci));
+    }
 });

@@ -1072,6 +1072,98 @@ function gameOver(state, repetitionCount) {
     return { over: false, result: null, reason: null };
 }
 
+const PIECE_LETTERS = ['', '', 'N', 'B', 'R', 'Q', 'K'];
+
+/**
+ * Disambiguation prefix for a non-pawn move: the file letter when it is
+ * unique among same-type movers to the square, else the rank digit when
+ * that is unique, else both.
+ *
+ * @param {State} state - position before the move
+ * @param {Move} move - legal move being notated
+ * @returns {string} prefix such as 'f' or '1', or '' when unambiguous
+ */
+function disambiguation(state, move) {
+    if (typeOf(move.piece) === PAWN) {
+        return '';
+    }
+
+    const type = typeOf(move.piece);
+    const others = generateMoves(state).filter((o) =>
+        o.from !== move.from && typeOf(o.piece) === type && o.to === move.to);
+
+    if (others.length === 0) {
+        return '';
+    }
+
+    const file = fileOf(move.from);
+    const rank = rankOf(move.from);
+    const fileLetter = String.fromCharCode(97 + file);
+    const rankDigit = String(rank + 1);
+
+    if (others.every((o) => fileOf(o.from) !== file)) {
+        return fileLetter;
+    }
+
+    if (others.every((o) => rankOf(o.from) !== rank)) {
+        return rankDigit;
+    }
+
+    return `${fileLetter}${rankDigit}`;
+}
+
+/**
+ * Render a legal move in standard algebraic notation (SAN), e.g. 'Nf3',
+ * 'exd5', 'O-O', 'a8=Q+', 'Rxa8#'.
+ *
+ * @param {State} state - position BEFORE the move is applied
+ * @param {Move} move - legal move in state
+ * @returns {string} SAN string with disambiguation, promotion and check/mate suffix
+ */
+function sanOf(state, move) {
+    if (move.flag === FLAG_CASTLE_K) {
+        return 'O-O';
+    }
+
+    if (move.flag === FLAG_CASTLE_Q) {
+        return 'O-O-O';
+    }
+
+    const type = typeOf(move.piece);
+    const isCapture = move.captured !== 0 || move.flag === FLAG_EP;
+    let san = '';
+
+    if (type !== PAWN) {
+        san += PIECE_LETTERS[type] + disambiguation(state, move);
+    } else if (isCapture) {
+        san += String.fromCharCode(97 + fileOf(move.from));
+    }
+
+    if (isCapture) {
+        san += 'x';
+    }
+
+    san += squareName(move.to);
+
+    if (move.promo !== 0) {
+        san += `=${PIECE_LETTERS[typeOf(move.promo)]}`;
+    }
+
+    const undo = makeMove(state, move);
+    const givesCheck = inCheck(state, state.turn);
+    const isMate = givesCheck && generateMoves(state).length === 0;
+
+    unmakeMove(state, undo);
+
+    if (isMate) {
+        san += '#';
+    } else if (givesCheck) {
+        san += '+';
+    }
+
+    return san;
+}
+
 export {
     WHITE,
     BLACK,
@@ -1108,4 +1200,5 @@ export {
     unmakeMove,
     gameOver,
     insufficientMaterial,
+    sanOf,
 };
