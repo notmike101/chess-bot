@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createConnection } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
@@ -76,4 +77,31 @@ test('relay forwards agent frames to the page and enforces slots and caps', asyn
     const agentRes = await agentFirst;
 
     agentRes.body.getReader().cancel();
+});
+
+test('relay answers 404 for an unparseable request target and keeps serving', async (t) => {
+    const port = 8_792;
+    const relay = startRelay(port);
+
+    t.onTestFinished(() => relay.kill());
+    await waitForUp(port);
+
+    const bad = await new Promise((resolve, reject) => {
+        const socket = createConnection(port, '127.0.0.1', () => {
+            socket.write('GET // HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n');
+        });
+
+        socket.once('data', (chunk) => {
+            socket.destroy();
+            resolve(chunk.toString());
+        });
+        socket.once('error', reject);
+        socket.once('close', () => reject(new Error('relay closed without responding')));
+    });
+
+    assert.ok(bad.startsWith('HTTP/1.1 404'), `expected 404 status line, got: ${bad}`);
+
+    const after = await fetch(`http://127.0.0.1:${port}/nope`);
+
+    assert.equal(after.status, 404);
 });
