@@ -402,7 +402,13 @@ function stream(role, res) {
 }
 
 const server = createServer((req, res) => {
-    const route = `${req.method} ${new URL(req.url, 'http://127.0.0.1').pathname}`;
+    let pathname;
+    try {
+        pathname = new URL(req.url, 'http://127.0.0.1').pathname;
+    } catch {
+        return respond(res, 404, 'unknown route');
+    }
+    const route = `${req.method} ${pathname}`;
 
     if (route === 'GET /page/events') {
         if (pageRes) {
