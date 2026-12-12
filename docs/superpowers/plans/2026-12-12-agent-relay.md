@@ -62,7 +62,7 @@ import {
     validateAgentMessage,
 } from '../src/agent/protocol.js';
 
-const ctx = { legal: ['e2e4', 'e7e5'], turn: 'b', phase: 'botThinking', botColor: 'b' };
+const ctx = { legal: ['e7e5'], turn: 'b', phase: 'botThinking', botColor: 'b' };
 
 test('parseAgentMessage accepts a move frame', () => {
     const parsed = parseAgentMessage(JSON.stringify({ v: 1, type: 'move', uci: 'e7e5' }));
@@ -120,7 +120,7 @@ Create `src/agent/protocol.js`:
 const PROTOCOL_VERSION = 1;
 
 /* UCI move with optional promotion piece: e2e4, e7e8q. */
-const UCI_RE = /^[a-h][1-8][a-h][1-8][nbrq]?$/;
+const UCI_RE = /^(?:[a-h][1-8]){2}[bnqr]?$/;
 
 /**
  * Page -> agent hello announcing the bot's seat.
@@ -880,12 +880,11 @@ Write `%TEMP%/chess-probe/tmp-agent-e2e.mjs` (whole file, per probe skill). It m
 2. As the agent: `fetch('http://127.0.0.1:8787/agent/events')` SSE reader collecting frames; helper `agentSend(msg)` = `fetch('http://127.0.0.1:8787/agent/send', {method:'POST', body: JSON.stringify(msg)})`.
 3. Assert the first page frame is a `state` with `turn: 'w'` and `tc: 'unlimited'` and `legal` containing `e2e4`.
 4. User move via CDP mouse: click e2 then e4 on the canvas (square math per probe skill). Sleep 500 ms.
-5. Assert a second `state` frame arrived with `turn: 'b'`. Agent sends `{v:1,type:'move',uci:'e7e5'}`. Sleep 500 ms.
-6. Assert `window.__chessbot.snapshot().uciList` starts `["e2e4","e7e5"]` via `Runtime.evaluate`.
-7. Agent sends illegal `{v:1,type:'move',uci:'e2e4'}`; assert an `error` frame with `code: 'illegal'` arrives and `uciList` is unchanged.
-8. Agent sends `{v:1,type:'resign'}`; assert `snapshot().phase === 'over'` and a `gameover` frame with `result: '1-0'` (the human, on white, wins by agent resignation).
-9. Disconnect: kill the relay; assert `#agent-status-text` reads `Relay disconnected` within 3 s. Restart relay; assert text returns to a connected/waiting state within 5 s (reconnect).
-10. Print one JSON line per step; exit non-zero on any assertion failure.
+5. Assert a second `state` frame arrived with `turn: 'b'`. Agent sends illegal `{v:1,type:'move',uci:'e2e4'}`; assert an `error` frame with `code: 'illegal'` arrives and `uciList` is still `["e2e4"]`.
+6. Agent sends `{v:1,type:'move',uci:'e7e5'}`. Sleep 500 ms. Assert a third `state` frame with `turn: 'w'` arrives and `window.__chessbot.snapshot().uciList` starts `["e2e4","e7e5"]` via `Runtime.evaluate`.
+7. Agent sends `{v:1,type:'resign'}`; assert `snapshot().phase === 'over'` and a `gameover` frame with `result: '1-0'` (the human, on white, wins by agent resignation).
+8. Disconnect: kill the relay; assert `#agent-status-text` reads `Relay disconnected` within 3 s. Restart relay; assert text returns to a connected/waiting state within 5 s (reconnect).
+9. Print one JSON line per step; exit non-zero on any assertion failure.
 
 - [ ] **Step 3: Run the probe**
 
