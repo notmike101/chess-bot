@@ -105,3 +105,39 @@ test('relay answers 404 for an unparseable request target and keeps serving', as
 
     assert.equal(after.status, 404);
 });
+
+test('relay answers CORS preflights and carries CORS headers on every response', async (t) => {
+    const port = 8_793;
+    const relay = startRelay(port);
+
+    t.onTestFinished(() => relay.kill());
+    await waitForUp(port);
+
+    const preflight = await fetch(`http://127.0.0.1:${port}/page/events`, { method: 'OPTIONS' });
+
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('access-control-allow-origin'), '*');
+    assert.equal(preflight.headers.get('access-control-allow-methods'), 'GET, POST');
+    assert.equal(preflight.headers.get('access-control-allow-headers'), 'Content-Type');
+    assert.equal(preflight.headers.get('access-control-allow-private-network'), 'true');
+    assert.equal(preflight.headers.get('access-control-max-age'), '86400');
+
+    const pageStream = fetch(`http://127.0.0.1:${port}/page/events`);
+
+    await delay(100);
+    const pageRes = await pageStream;
+
+    assert.equal(pageRes.status, 200);
+    assert.equal(pageRes.headers.get('access-control-allow-origin'), '*');
+    assert.equal(pageRes.headers.get('access-control-allow-private-network'), 'true');
+    pageRes.body.getReader().cancel();
+
+    const send = await fetch(`http://127.0.0.1:${port}/agent/send`, { method: 'POST', body: '{"v":1,"type":"ping"}' });
+
+    assert.equal(send.status, 204);
+    assert.equal(send.headers.get('access-control-allow-origin'), '*');
+
+    const missing = await fetch(`http://127.0.0.1:${port}/nope`);
+
+    assert.equal(missing.headers.get('access-control-allow-origin'), '*');
+});

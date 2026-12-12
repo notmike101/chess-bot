@@ -55,6 +55,23 @@ function stream(role, res) {
 }
 
 const server = createServer((req, res) => {
+    /* The game page is always cross-origin to this loopback relay (different
+       host and port in dev, an https origin once deployed), so every response
+       carries CORS headers; Chrome additionally requires the private-network
+       header for https -> loopback requests. */
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
+
+    if (req.method === 'OPTIONS') {
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+        res.setHeader('Access-Control-Max-Age', '86400');
+        res.writeHead(204);
+        res.end();
+
+        return;
+    }
+
     let pathname;
 
     try {
