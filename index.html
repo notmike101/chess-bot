@@ -48,6 +48,12 @@
             <option value="random">Random</option>
           </select>
         </label>
+        <label>Bot
+          <select id="bot-select">
+            <option value="built-in" selected>Built-in bot</option>
+            <option value="agent">External agent (relay)</option>
+          </select>
+        </label>
         <label>Time
           <select id="tc-select">
             <option value="unlimited" selected>Unlimited</option>
@@ -75,6 +81,11 @@
           </select>
         </label>
         <button id="new-game-btn" type="button">New game</button>
+      </div>
+      <div id="agent-status" hidden>
+        <span id="agent-status-text">Waiting for agent...</span>
+        <code>node agent-relay.mjs</code>
+        <a href="agents.md">agents.md</a>
       </div>
       <div id="controls">
         <button id="resign-btn" type="button">Resign</button>

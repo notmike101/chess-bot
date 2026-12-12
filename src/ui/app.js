@@ -1,5 +1,7 @@
 /* Task 8 controller: selection and click-to-move, promotion modal, worker
    handoff, resign, keyboard cursor skeleton, live announcements. */
+import { createAgentBridge } from '../agent/bridge.js';
+import { makeError, makeGameover, makeHello, makeState, parseAgentMessage, validateAgentMessage } from '../agent/protocol.js';
 import {
     applyIncrement,
     createClock,
@@ -120,6 +122,9 @@ function createApp({ canvas, renderer, onSound }) {
     const copyPgnBtn = document.getElementById('copy-pgn-btn');
     const downloadPgnBtn = document.getElementById('download-pgn-btn');
     const evalFill = document.getElementById('eval-fill');
+    const botSelect = document.getElementById('bot-select');
+    const agentStatus = document.getElementById('agent-status');
+    const agentStatusText = document.getElementById('agent-status-text');
 
     const startFen = fenOf(initialState());
     const promoButtons = [];
@@ -144,9 +149,50 @@ function createApp({ canvas, renderer, onSound }) {
     let resignTimer = 0;
     let clock = createClock(TIME_CONTROLS[tcKey]);
     let lastClockPaint = 0;
+    let botMode = 'built-in';
     const lowtimeFired = new Set();
 
     const worker = new Worker(new URL('../engine/worker.js', import.meta.url), { type: 'module' });
+
+    /**
+     * Relay connection status changed: refresh the agent strip while visible.
+     *
+     * @param {string} connection - 'connected' or 'disconnected'
+     * @returns {void}
+     */
+    function onBridgeStatus(connection) {
+        if (agentStatus.hidden) {
+            return;
+        }
+
+        if (connection === 'disconnected') {
+            agentStatusText.textContent = 'Relay disconnected';
+
+            return;
+        }
+
+        agentStatusText.textContent = phase === 'botThinking'
+            ? 'Waiting for agent...'
+            : 'Agent connected';
+    }
+
+    /**
+     * Relay stream opened: announce the bot's seat and push state in agent mode.
+     *
+     * @returns {void}
+     */
+    function onBridgeConnect() {
+        if (botMode === 'agent') {
+            bridge.send(makeHello({ botColor: userColor === WHITE ? 'w' : 'b', url: location.href }));
+            pushAgentState();
+        }
+    }
+
+    const bridge = createAgentBridge({
+        onMessage: onAgentMessage,
+        onStatus: onBridgeStatus,
+        onConnect: onBridgeConnect,
+    });
 
     /**
      * Queue text for the screen reader, clearing first so repeats announce.
@@ -353,6 +399,10 @@ function createApp({ canvas, renderer, onSound }) {
             reviewBannerText.textContent = 'Viewing a shared game — step through with the review arrows.';
         } else {
             reviewBanner.hidden = true;
+
+            if (botMode === 'agent' && phase !== 'over') {
+                pushAgentState();
+            }
         }
 
         newGameBar.hidden = sharedGame;
@@ -463,8 +513,99 @@ function createApp({ canvas, renderer, onSound }) {
      * @returns {void}
      */
     function requestBotMove() {
+        if (botMode === 'agent') {
+            phase = 'botThinking';
+            setStatus('Waiting for agent...');
+            announce('Waiting for agent.');
+            pushAgentState();
+
+            return;
+        }
+
         gen += 1;
         worker.postMessage({ type: 'think', gen, fen: fenOf(state) });
+    }
+
+    /**
+     * Share token for the current result variable.
+     *
+     * @returns {string} '1-0', '0-1' or '1/2-1'
+     */
+    function resultToken() {
+        if (result === 'white') {
+            return '1-0';
+        }
+
+        if (result === 'black') {
+            return '0-1';
+        }
+
+        return '1/2-1';
+    }
+
+    /**
+     * Push the live game state to the connected agent.
+     *
+     * @returns {void}
+     */
+    function pushAgentState() {
+        bridge.send(makeState({
+            fen: fenOf(state),
+            turn: state.turn === WHITE ? 'w' : 'b',
+            legal: generateMoves(state).map(uciOf),
+            phase,
+            moveNo: history.length,
+            tc: tcKey,
+            clocks: { whiteMs: clock.whiteMs, blackMs: clock.blackMs },
+        }));
+    }
+
+    /**
+     * Handle one agent message from the relay.
+     *
+     * @param {string} body - raw relay frame body
+     * @returns {void}
+     */
+    function onAgentMessage(body) {
+        const parsed = parseAgentMessage(body);
+
+        if (!parsed.ok) {
+            bridge.send(makeError({ code: parsed.code, detail: 'malformed message' }));
+
+            return;
+        }
+
+        const ctx = {
+            legal: generateMoves(state).map(uciOf),
+            turn: state.turn === WHITE ? 'w' : 'b',
+            phase,
+            botColor: userColor === WHITE ? 'b' : 'w',
+        };
+        const verdict = validateAgentMessage(parsed.msg, ctx);
+
+        if (parsed.msg.type === 'ping') {
+            pushAgentState();
+
+            return;
+        }
+
+        if (!verdict.ok) {
+            bridge.send(makeError({ code: verdict.code, detail: verdict.detail }));
+
+            return;
+        }
+
+        if (parsed.msg.type === 'resign') {
+            finishResign(userColor === WHITE ? BLACK : WHITE);
+
+            return;
+        }
+
+        const move = moveByUci(state, parsed.msg.uci);
+
+        if (move !== null) {
+            commitMove(move);
+        }
     }
 
     /**
@@ -610,6 +751,10 @@ function createApp({ canvas, renderer, onSound }) {
             updatePanels();
             render();
 
+            if (botMode === 'agent') {
+                bridge.send(makeGameover({ result: resultToken(), reason: over.reason ?? 'game-over' }));
+            }
+
             return;
         }
 
@@ -625,6 +770,10 @@ function createApp({ canvas, renderer, onSound }) {
         }
 
         render();
+
+        if (botMode === 'agent') {
+            pushAgentState();
+        }
     }
 
     /**
@@ -1018,6 +1167,31 @@ function createApp({ canvas, renderer, onSound }) {
     }
 
     /**
+     * End the game by resignation for the given color.
+     *
+     * @param {number} faller - color that resigned
+     * @returns {void}
+     */
+    function finishResign(faller) {
+        disarmResign();
+        gen += 1;
+        phase = 'over';
+        result = faller === WHITE ? 'black' : 'white';
+        const yours = faller === userColor;
+
+        setStatus(yours
+            ? `You resigned. ${result === 'white' ? 'White' : 'Black'} wins.`
+            : `Agent resigned. ${result === 'white' ? 'White' : 'Black'} wins.`);
+        announce('Game over by resignation.');
+        updatePanels();
+        render();
+
+        if (botMode === 'agent') {
+            bridge.send(makeGameover({ result: resultToken(), reason: 'resignation' }));
+        }
+    }
+
+    /**
      * Two-step resign: first press arms the button, second confirms.
      *
      * @returns {void}
@@ -1035,14 +1209,7 @@ function createApp({ canvas, renderer, onSound }) {
             return;
         }
 
-        disarmResign();
-        gen += 1;
-        phase = 'over';
-        result = userColor === WHITE ? 'black' : 'white';
-        setStatus(result === 'white' ? 'You resigned. White wins.' : 'You resigned. Black wins.');
-        announce('You resigned. Game over.');
-        updatePanels();
-        render();
+        finishResign(userColor);
     }
 
     /**
@@ -1054,6 +1221,10 @@ function createApp({ canvas, renderer, onSound }) {
      * @returns {void}
      */
     function startGame({ side, tcKey: key }) {
+        if (botMode === 'agent') {
+            key = 'unlimited';
+        }
+
         gen += 1;
         disarmResign();
         pendingPromo = null;
@@ -1091,6 +1262,11 @@ function createApp({ canvas, renderer, onSound }) {
 
         updatePanels();
         render();
+
+        if (botMode === 'agent') {
+            bridge.send(makeHello({ botColor: userColor === WHITE ? 'w' : 'b', url: location.href }));
+            pushAgentState();
+        }
     }
 
     /**
@@ -1337,6 +1513,20 @@ function createApp({ canvas, renderer, onSound }) {
     copyLinkBtn.addEventListener('click', () => copyText(`${location.origin}${location.pathname}${encodeShare(sharePayload())}`, copyLinkBtn, 'Copy failed — see the status line.'));
     copyPgnBtn.addEventListener('click', () => copyText(toPgn(pgnGame()), copyPgnBtn, 'Copy failed.'));
     downloadPgnBtn.addEventListener('click', downloadPgn);
+    botSelect.addEventListener('change', () => {
+        botMode = botSelect.value;
+
+        if (botMode === 'agent') {
+            tcSelect.value = 'unlimited';
+            tcSelect.disabled = true;
+            agentStatus.hidden = false;
+            bridge.connect();
+        } else {
+            tcSelect.disabled = false;
+            agentStatus.hidden = true;
+            bridge.close();
+        }
+    });
 
     buildPromoButtons();
     globalThis.__chessbot = Object.freeze({ playUci, snapshot, loadGame, loadShared });

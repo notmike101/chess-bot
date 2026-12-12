@@ -278,6 +278,20 @@ button:disabled:hover {
   color: var(--muted);
 }
 
+#agent-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--panel);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+#agent-status code {
+  color: var(--muted);
+}
+
 select {
   background: var(--panel);
   color: var(--text);
