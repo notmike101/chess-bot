@@ -2,8 +2,10 @@
   "name": "chess-bot",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
+    "build": "vite build",
     "dev": "vite",
     "start": "vite",
     "lint": "eslint . --max-warnings 0",

@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+    /* The GitHub Pages project site lives under /chess-bot/; dev stays at root. */
+    base: command === 'build' ? '/chess-bot/' : '/',
     server: {
         host: true,
         port: 8_123,
@@ -11,4 +13,4 @@ export default defineConfig({
         environment: 'node',
         include: ['test/**/*.test.js'],
     },
-});
+}));

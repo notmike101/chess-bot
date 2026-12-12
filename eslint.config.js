@@ -36,6 +36,8 @@ function fixupImportPlugin(configs) {
 }
 
 export default [
+    /* Build output: minified bundles are not lint targets. */
+    { ignores: ['dist/'] },
     ...fixupImportPlugin([
         ...asArray(jsConfig),
         ...asArray(jsdocConfig),

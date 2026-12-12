@@ -2,7 +2,9 @@
 
 A chess bot that runs entirely in your browser. A WebGPU-rendered board, an engine
 with human-calibrated skill, and games you can share by link — no server, no
-account, no build step.
+account.
+
+Play it live: https://notmike101.github.io/chess-bot/
 
 ## What it does
 
@@ -42,4 +44,5 @@ Conventions and architecture notes live in [AGENTS.md](AGENTS.md).
 
 Pieces use the Cburnett set (CC-BY-SA 3.0) via
 [lichess-org/lila](https://github.com/lichess-org/lila); attribution and licensing
-are kept in the header of `src/render/piecePaths.js`.
+are kept in the header of `src/render/piecePaths.js`. That artwork is a derivative
+work and stays CC-BY-SA 3.0; the MIT license covers the code only.
