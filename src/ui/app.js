@@ -1,5 +1,5 @@
 /* Task 8 controller: selection and click-to-move, promotion modal, worker
-   handoff, undo/resign, keyboard cursor skeleton, live announcements. */
+   handoff, resign, keyboard cursor skeleton, live announcements. */
 import {
     applyIncrement,
     createClock,
@@ -75,7 +75,6 @@ function createApp({ canvas, renderer, onSound }) {
     const srLive = document.getElementById('sr-live');
     const modal = document.getElementById('promotion-modal');
     const promoOptions = document.getElementById('promotion-options');
-    const undoBtn = document.getElementById('undo-btn');
     const resignBtn = document.getElementById('resign-btn');
     const newGameBtn = document.getElementById('new-game-btn');
     const sideSelect = document.getElementById('side-select');
@@ -977,79 +976,6 @@ function createApp({ canvas, renderer, onSound }) {
     }
 
     /**
-     * Step back to the position before the user's last move; when the bot is
-     * to move there, it thinks again immediately.
-     *
-     * @returns {void}
-     */
-    function undo() {
-        if (history.length === 0) {
-            return;
-        }
-
-        gen += 1;
-
-        let keep = 0;
-
-        for (let i = history.length - 1; i >= 0; i -= 1) {
-            if (history[i].mover === userColor) {
-                keep = i;
-                break;
-            }
-        }
-
-        history = history.slice(0, keep);
-        const target = history[history.length - 1];
-        const fen = target === undefined ? startFen : target.fen;
-
-        state = parseFen(fen);
-        hashCounts = new Map([[startFen, 1]]);
-        const walk = parseFen(startFen);
-
-        for (const entry of history) {
-            const move = moveByUci(walk, entry.uci);
-
-            if (move === null) {
-                break;
-            }
-
-            makeMove(walk, move);
-            const seen = fenOf(walk);
-
-            hashCounts.set(seen, (hashCounts.get(seen) ?? 0) + 1);
-        }
-
-        setClock(tcKey);
-
-        if (target !== undefined) {
-            clock.whiteMs = target.whiteMs;
-            clock.blackMs = target.blackMs;
-        }
-
-        result = null;
-        reviewPly = null;
-        selected = -1;
-        legalMoves = [];
-        cursorSq = -1;
-
-        const mover = keep % 2 === 0 ? WHITE : BLACK;
-
-        if (mover === userColor) {
-            phase = 'user';
-            setStatus('Your move.');
-            announce('Undone. Your move.');
-        } else {
-            phase = 'botThinking';
-            setStatus('Bot is thinking...');
-            announce('Undone. Bot is thinking.');
-            requestBotMove();
-        }
-
-        updatePanels();
-        render();
-    }
-
-    /**
      * Reset the resign button to its unarmed label.
      *
      * @returns {void}
@@ -1362,7 +1288,6 @@ function createApp({ canvas, renderer, onSound }) {
     canvas.addEventListener('keydown', onCanvasKeydown);
     document.addEventListener('keydown', onDocumentKeydown);
     worker.addEventListener('message', onWorkerMessage);
-    undoBtn.addEventListener('click', undo);
     resignBtn.addEventListener('click', onResignClick);
     newGameBtn.addEventListener('click', () => startGame({ side: sideSelect.value, tcKey: tcSelect.value }));
     reviewLiveBtn.addEventListener('click', () => setReview(null));
