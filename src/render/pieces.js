@@ -1,19 +1,22 @@
-/* Procedural piece + coordinate atlas (Task 6). Every shape is authored in
-   a 100x100 design space (y down, pedestal baseline near y=88) and scaled
-   to the tile size. No DOM globals at module scope: Path2D and
-   OffscreenCanvas are touched only inside functions, so the module imports
-   cleanly anywhere for the pure index math. */
-import { BISHOP, BLACK, KING, KNIGHT, PAWN, QUEEN, ROOK, WHITE } from '../engine/board.js';
+/* Piece + coordinate + decoration atlas. Piece outlines come from
+   piecePaths.js (the Cburnett set, drawn in a 45x45 art space); coordinate
+   glyphs and decorations use a 100x100 design space. No DOM globals at
+   module scope: Path2D and OffscreenCanvas are touched only inside
+   functions, so the module imports cleanly anywhere for pure index math. */
+import { BLACK, WHITE } from '../engine/board.js';
+import { PIECE_ART } from './piecePaths.js';
 
 const DESIGN = 100;
+const ART_SIZE = 45;
 const COLS = 8;
 const ROWS = 8;
 const DEFAULT_TILE_PX = 128;
 
 const WHITE_FILL = '#ffffff';
-const BLACK_FILL = '#3d3d3d';
 const OUTLINE_DARK = '#2b2b2b';
-const OUTLINE_LIGHT = '#d9d9d9';
+
+/* Piece letters by engine type index (PAWN..KING). */
+const PIECE_LETTERS = ['P', 'N', 'B', 'R', 'Q', 'K'];
 
 /* Tile slots (57 used): white P..K 0..5, black P..K 6..11, white file
    glyphs 'a'..'h' 12..19, white rank glyphs '1'..'8' 20..27, black file
@@ -69,218 +72,9 @@ function glyphTile(ch, dark) {
 }
 
 /**
- * Append a circle subpath to a path.
- *
- * @param {object} path - Path2D to extend
- * @param {number} cx - center x in design units
- * @param {number} cy - center y in design units
- * @param {number} r - radius in design units
- * @returns {void}
- */
-function addCircle(path, cx, cy, r) {
-    path.moveTo(cx + r, cy);
-    path.arc(cx, cy, r, 0, Math.PI * 2);
-}
-
-/**
- * Shared pedestal every piece stands on: a rounded base rect plus the
- * trapezoid rising from it. Subpath joints overlap by design units so the
- * stroke-then-fill draw hides them.
- *
- * @returns {object} Path2D with the pedestal subpaths
- */
-function pedestalPath() {
-    const path = new Path2D();
-
-    path.roundRect(22, 80, 56, 10, 4);
-    path.moveTo(35, 70);
-    path.lineTo(65, 70);
-    path.lineTo(71, 82);
-    path.lineTo(29, 82);
-    path.closePath();
-
-    return path;
-}
-
-/**
- * Body path (pedestal excluded) for one piece type in design units. Shapes
- * overlap at every joint so the stroke-then-fill draw leaves a clean
- * silhouette.
- *
- * @param {number} type - PAWN..KING
- * @returns {object} Path2D with the body subpaths
- */
-function bodyPath(type) {
-    const path = new Path2D();
-
-    switch (type) {
-        case PAWN: {
-            addCircle(path, 50, 30, 14);
-            path.moveTo(42, 42);
-            path.lineTo(58, 42);
-            path.lineTo(54, 54);
-            path.lineTo(46, 54);
-            path.closePath();
-            path.moveTo(44, 52);
-            path.bezierCurveTo(42, 60, 38, 66, 36, 74);
-            path.lineTo(64, 74);
-            path.bezierCurveTo(62, 66, 58, 60, 56, 52);
-            path.closePath();
-
-            break;
-        }
-        case ROOK: {
-            path.moveTo(30, 30);
-            path.lineTo(30, 18);
-            path.lineTo(34, 18);
-            path.lineTo(34, 22);
-            path.lineTo(42, 22);
-            path.lineTo(42, 18);
-            path.lineTo(46, 18);
-            path.lineTo(46, 22);
-            path.lineTo(54, 22);
-            path.lineTo(54, 18);
-            path.lineTo(58, 18);
-            path.lineTo(58, 22);
-            path.lineTo(66, 22);
-            path.lineTo(66, 18);
-            path.lineTo(70, 18);
-            path.lineTo(70, 30);
-            path.closePath();
-            path.moveTo(36, 28);
-            path.lineTo(64, 28);
-            path.lineTo(60, 68);
-            path.lineTo(40, 68);
-            path.closePath();
-            path.rect(34, 66, 32, 8);
-
-            break;
-        }
-        case KNIGHT: {
-            const points = [
-                [36, 74],
-                [34, 58],
-                [38, 44],
-                [34, 36],
-                [40, 24],
-                [50, 18],
-                [58, 20],
-                [66, 28],
-                [62, 34],
-                [54, 34],
-                [58, 44],
-                [52, 52],
-                [58, 60],
-                [60, 74],
-            ];
-
-            path.moveTo(points[0][0], points[0][1]);
-
-            for (const [x, y] of points.slice(1)) {
-                path.lineTo(x, y);
-            }
-
-            path.closePath();
-
-            break;
-        }
-        case BISHOP: {
-            path.moveTo(50, 12);
-            path.bezierCurveTo(40, 22, 35, 34, 36, 44);
-            path.bezierCurveTo(37, 52, 43, 60, 50, 60);
-            path.bezierCurveTo(57, 60, 63, 52, 64, 44);
-            path.bezierCurveTo(65, 34, 60, 22, 50, 12);
-            path.closePath();
-            addCircle(path, 50, 10, 4);
-            path.rect(38, 56, 24, 16);
-
-            break;
-        }
-        case QUEEN: {
-            path.moveTo(28, 32);
-            path.lineTo(30, 20);
-            path.lineTo(35, 34);
-            path.lineTo(40, 17);
-            path.lineTo(45, 34);
-            path.lineTo(50, 16);
-            path.lineTo(55, 34);
-            path.lineTo(60, 17);
-            path.lineTo(65, 34);
-            path.lineTo(70, 20);
-            path.lineTo(72, 32);
-            path.closePath();
-            path.rect(28, 30, 44, 10);
-            addCircle(path, 30, 20, 3);
-            addCircle(path, 40, 17, 3);
-            addCircle(path, 50, 16, 3);
-            addCircle(path, 60, 17, 3);
-            addCircle(path, 70, 20, 3);
-            path.moveTo(34, 38);
-            path.lineTo(66, 38);
-            path.lineTo(60, 74);
-            path.lineTo(40, 74);
-            path.closePath();
-
-            break;
-        }
-        case KING: {
-            path.rect(47, 8, 6, 18);
-            path.roundRect(40, 13, 20, 6, 2);
-            path.moveTo(34, 24);
-            path.lineTo(66, 24);
-            path.arc(66, 29, 5, -Math.PI / 2, Math.PI / 2);
-            path.lineTo(34, 34);
-            path.arc(34, 29, 5, Math.PI / 2, (3 * Math.PI) / 2);
-            path.closePath();
-            path.moveTo(34, 32);
-            path.lineTo(66, 32);
-            path.lineTo(60, 74);
-            path.lineTo(40, 74);
-            path.closePath();
-            path.rect(36, 68, 28, 6);
-
-            break;
-        }
-    // No default
-    }
-
-    return path;
-}
-
-/**
- * Stroke the per-piece details (eye, mane, mitre slit) on top of the filled
- * body in the outline color.
- *
- * @param {object} ctx - 2D canvas context in design space
- * @param {number} type - PAWN..KING
- * @param {string} outline - outline color
- * @returns {void}
- */
-function drawDetails(ctx, type, outline) {
-    ctx.strokeStyle = outline;
-    ctx.fillStyle = outline;
-    ctx.lineWidth = 2;
-    ctx.lineCap = 'round';
-
-    if (type === KNIGHT) {
-        ctx.beginPath();
-        ctx.moveTo(46, 22);
-        ctx.quadraticCurveTo(39, 30, 37, 44);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(52, 28, 2, 0, Math.PI * 2);
-        ctx.fill();
-    } else if (type === BISHOP) {
-        ctx.beginPath();
-        ctx.moveTo(50, 26);
-        ctx.lineTo(58, 34);
-        ctx.stroke();
-    }
-}
-
-/**
- * Draw a single piece into a 2D context, scaled so the 100x100 design space
- * maps onto `size` pixels. Used for atlas tiles and promotion-modal buttons.
+ * Draw a single piece into a 2D context, scaled so the 45x45 Cburnett art
+ * space maps onto `size` pixels. Used for atlas tiles and promotion-modal
+ * buttons.
  *
  * @param {object} ctx - 2D canvas context (OffscreenCanvas or on-screen)
  * @param {number} color - WHITE or BLACK
@@ -289,37 +83,29 @@ function drawDetails(ctx, type, outline) {
  * @returns {void}
  */
 function drawPiece(ctx, color, type, size) {
-    const white = color === WHITE;
-    const outline = white ? OUTLINE_DARK : OUTLINE_LIGHT;
+    const paths = PIECE_ART[(color === BLACK ? 'b' : 'w') + PIECE_LETTERS[type - 1]];
 
     ctx.save();
-    ctx.scale(size / DESIGN, size / DESIGN);
+    ctx.scale(size / ART_SIZE, size / ART_SIZE);
 
-    const path = bodyPath(type);
+    for (const p of paths) {
+        const path = new Path2D(p.d);
 
-    path.addPath(pedestalPath());
+        ctx.lineWidth = p.sw;
+        ctx.lineCap = p.cap;
+        ctx.lineJoin = p.join;
 
-    /* Stroke at double width, then fill: the fill covers the inner half of
-       the stroke and hides joints between overlapping subpaths, leaving a
-       clean outer silhouette at the planned 3 / 2.5 units. */
-    ctx.lineWidth = white ? 6 : 5;
-    ctx.strokeStyle = outline;
-    ctx.stroke(path);
-    ctx.fillStyle = white ? WHITE_FILL : BLACK_FILL;
-    ctx.fill(path);
+        if (p.fill !== 'none') {
+            ctx.fillStyle = p.fill;
+            ctx.fill(path, p.rule);
+        }
 
-    /* Subtle top-light shading clipped to the piece. */
-    const shade = ctx.createLinearGradient(0, 6, 0, 90);
+        if (p.stroke !== 'none') {
+            ctx.strokeStyle = p.stroke;
+            ctx.stroke(path);
+        }
+    }
 
-    shade.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
-    shade.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.save();
-    ctx.clip(path);
-    ctx.fillStyle = shade;
-    ctx.fillRect(0, 0, DESIGN, DESIGN);
-    ctx.restore();
-
-    drawDetails(ctx, type, outline);
     ctx.restore();
 }
 

@@ -29,7 +29,7 @@ test('evaluateWhite is sane on the start position', () => {
     assert.ok(Math.abs(evaluateWhite(state)) <= 60);
 });
 
-test('pickMove returns legal moves across random play (skill + fuzz)', () => {
+test('pickMove returns legal moves across random play (skill + fuzz)', { timeout: 30_000 }, () => {
     const state = parseFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
     let seed = 12_345;
     /**
