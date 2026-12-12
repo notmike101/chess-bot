@@ -11,7 +11,9 @@ import {
     fenOf,
     gameOver,
     generateMoves,
+    inCheck,
     initialState,
+    kingSquare,
     makeMove,
     moveByUci,
     parseFen,
@@ -25,6 +27,9 @@ import { drawPiece } from '../render/pieces.js';
 const PROMO_TYPES = [QUEEN, ROOK, BISHOP, KNIGHT];
 const PROMO_NAMES = ['queen', 'rook', 'bishop', 'knight'];
 const PROMO_LETTERS = ['n', 'b', 'r', 'q'];
+
+/* Pointer travel (px) that turns a click into a drag. */
+const DRAG_THRESHOLD_PX = 5;
 
 /**
  * Format a move as a UCI string like 'e2e4' or 'e7e8q'.
@@ -73,6 +78,7 @@ function createApp({ canvas, renderer, onSound }) {
     let selected = -1;
     let legalMoves = [];
     let cursorSq = -1;
+    let drag = null;
     let gen = 0;
     let tcKey = '5+0';
     let pendingPromo = null;
@@ -111,10 +117,25 @@ function createApp({ canvas, renderer, onSound }) {
      * @returns {void}
      */
     function render() {
+        const rect = canvas.getBoundingClientRect();
+
         renderer.render({
             state,
             flipped,
-            drag: null,
+            selected,
+            legalMoves,
+            lastMove: history.length === 0
+                ? null
+                : { from: history[history.length - 1].from, to: history[history.length - 1].to },
+            checkSq: inCheck(state, state.turn) ? kingSquare(state, state.turn) : -1,
+            cursorSq,
+            drag: drag === null || !drag.moved
+                ? null
+                : {
+                        move: drag.piece,
+                        x: (drag.clientX - rect.left) * (canvas.width / rect.width),
+                        y: (drag.clientY - rect.top) * (canvas.height / rect.height),
+                    },
         });
     }
 
@@ -455,6 +476,127 @@ function createApp({ canvas, renderer, onSound }) {
     }
 
     /**
+     * Pointer down: select own pieces and arm a drag candidate, or remember
+     * the square for click-to-move when nothing own was pressed.
+     *
+     * @param {PointerEvent} event - pointerdown on the canvas
+     * @returns {void}
+     */
+    function onPointerDown(event) {
+        if (phase !== 'user') {
+            return;
+        }
+
+        const sq = squareOfPointer(event);
+
+        if (sq < 0) {
+            return;
+        }
+
+        const piece = state.board[sq];
+        const own = piece !== 0 && colorOf(piece) === userColor;
+
+        if (!own && selected < 0) {
+            return;
+        }
+
+        canvas.setPointerCapture(event.pointerId);
+
+        if (own) {
+            selected = sq;
+            legalMoves = generateMoves(state).filter((move) => move.from === sq);
+            cursorSq = sq;
+            drag = { piece, from: sq, clientX: event.clientX, clientY: event.clientY, moved: false };
+        } else {
+            drag = { piece: 0, from: sq, clientX: event.clientX, clientY: event.clientY, moved: false };
+        }
+
+        render();
+    }
+
+    /**
+     * Pointer move: arm the drag once the pointer passes the threshold, then
+     * carry the held piece and its highlight with it.
+     *
+     * @param {PointerEvent} event - pointermove on the canvas
+     * @returns {void}
+     */
+    function onPointerMove(event) {
+        if (drag === null) {
+            return;
+        }
+
+        const dx = event.clientX - drag.clientX;
+        const dy = event.clientY - drag.clientY;
+
+        if (!drag.moved && dx * dx + dy * dy < DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX) {
+            return;
+        }
+
+        drag.moved = true;
+        drag.clientX = event.clientX;
+        drag.clientY = event.clientY;
+        render();
+    }
+
+    /**
+     * Pointer up: drop a dragged piece on its target square (promotion modal
+     * when the square promotes), or fall back to click-to-move.
+     *
+     * @param {PointerEvent} event - pointerup on the canvas
+     * @returns {void}
+     */
+    function onPointerUp(event) {
+        canvas.releasePointerCapture(event.pointerId);
+
+        const down = drag;
+
+        drag = null;
+
+        if (phase !== 'user') {
+            render();
+
+            return;
+        }
+
+        const sq = squareOfPointer(event);
+
+        if (down === null) {
+            intent(sq);
+
+            return;
+        }
+
+        if (down.moved) {
+            const targets = legalMoves.filter((move) => move.from === down.from && move.to === sq);
+
+            if (targets.length === 1) {
+                clearSelection();
+                commitMove(targets[0]);
+            } else if (targets.length > 1) {
+                clearSelection();
+                openPromotion(targets);
+            } else {
+                render();
+            }
+
+            return;
+        }
+
+        intent(sq);
+    }
+
+    /**
+     * Pointer cancel: snap the held piece back and repaint.
+     *
+     * @returns {void}
+     */
+    function onPointerCancel() {
+        drag = null;
+        render();
+    }
+
+    /**
      * Play the promotion move chosen by button index.
      *
      * @param {number} index - promotion button index
@@ -469,6 +611,7 @@ function createApp({ canvas, renderer, onSound }) {
 
         pendingPromo = null;
         modal.hidden = true;
+        canvas.focus();
 
         if (move !== undefined) {
             commitMove(move);
@@ -755,9 +898,10 @@ function createApp({ canvas, renderer, onSound }) {
         };
     }
 
-    canvas.addEventListener('click', (event) => {
-        intent(squareOfPointer(event));
-    });
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('pointercancel', onPointerCancel);
     canvas.addEventListener('keydown', onCanvasKeydown);
     worker.addEventListener('message', onWorkerMessage);
     undoBtn.addEventListener('click', undo);

@@ -2,7 +2,7 @@
    square-flag storage buffer, one instanced sprite pass sampling the
    procedural piece/glyph atlas. All geometry math is in canvas device
    pixels; the board is the largest centered square inside the canvas. */
-import { colorOf, typeOf } from '../engine/board.js';
+import { colorOf, FLAG_EP, typeOf } from '../engine/board.js';
 import { buildAtlas, pieceTile } from './pieces.js';
 
 /* Palette mirrors styles.css: --bg #262421, --light-sq #ebecd0, --dark-sq #739552. */
@@ -109,11 +109,11 @@ fn vs_main(@builtin(vertex_index) vi : u32, @builtin(instance_index) ii : u32) -
     0.0,
     1.0,
   );
-  /* Atlas is 8x6 tiles, v down; corner (-1,-1) is the tile top-left. */
+  /* Atlas is 8x8 tiles, v down; corner (-1,-1) is the tile top-left. */
   let local = (corner + vec2f(1.0)) * 0.5;
   let col = f32(sp.tile % 8u);
   let row = f32(sp.tile / 8u);
-  let uv = (vec2f(col, row) + local) / vec2f(8.0, 6.0);
+  let uv = (vec2f(col, row) + local) / vec2f(8.0, 8.0);
 
   return VsOut(clip, uv);
 }
@@ -134,6 +134,11 @@ fn fs_main(@location(0) uv : vec2f) -> @location(0) vec4f {
  * @typedef {object} Frame
  * @property {import('../engine/board.js').State} state - position being displayed
  * @property {boolean} flipped - true when black sits at the bottom
+ * @property {number} selected - selected square index, or -1
+ * @property {Array<import('../engine/board.js').Move>} legalMoves - moves available from `selected` (or [])
+ * @property {{from: number, to: number}|null} lastMove - squares of the most recent move
+ * @property {number} checkSq - king square in check, or -1
+ * @property {number} cursorSq - keyboard cursor square, or -1
  * @property {{move: import('../engine/board.js').Move, x: number, y: number}|null} drag - piece following the pointer (px, canvas space)
  */
 
@@ -297,7 +302,7 @@ async function createRenderer(canvas) {
     };
 
     /**
-     * Draw one frame: uniforms, square flags, sprites, then a single
+     * Draw one frame: uniforms, under-piece decorations, piece and glyph
      * render pass (board triangle, instanced sprite quads) and present.
      *
      * @param {Frame} frame - the frame to display
@@ -333,6 +338,27 @@ async function createRenderer(canvas) {
             return [originX + (displayCol + 0.5) * cell, originY + (displayRow + 0.5) * cell];
         };
 
+        /**
+         * Inverse of centerOf: canvas px to board square, or -1 off-board.
+         *
+         * @param {number} x - pointer x in canvas px
+         * @param {number} y - pointer y in canvas px
+         * @returns {number} board square index, or -1
+         */
+        const squareFromPx = (x, y) => {
+            const displayCol = Math.floor((x - originX) / cell);
+            const displayRow = Math.floor((y - originY) / cell);
+
+            if (displayCol < 0 || displayCol > 7 || displayRow < 0 || displayRow > 7) {
+                return -1;
+            }
+
+            const file = flipped ? 7 - displayCol : displayCol;
+            const rank = flipped ? displayRow : 7 - displayRow;
+
+            return rank * 8 + file;
+        };
+
         uniformData[0] = originX;
         uniformData[1] = originY;
         uniformData[2] = boardSize;
@@ -343,6 +369,38 @@ async function createRenderer(canvas) {
         device.queue.writeBuffer(uniformBuffer, 0, uniformData);
 
         let spriteCount = 0;
+
+        /**
+         * Write one centered decoration sprite over a board square.
+         *
+         * @param {number} sq - board square index, or -1
+         * @param {string} kind - decoration kind accepted by decoTile
+         * @param {number} scale - sprite half edge as a fraction of the cell
+         * @returns {void}
+         */
+        const addDeco = (sq, kind, scale) => {
+            if (sq < 0) {
+                return;
+            }
+
+            const [cx, cy] = centerOf(sq);
+            const dark = ((sq & 7) + (sq >> 3)) % 2 === 0;
+
+            writeSprite(spriteF32, spriteU32, spriteCount, cx, cy, cell * scale, atlas.decoTile(kind, dark));
+            spriteCount += 1;
+        };
+
+        if (frame.lastMove) {
+            addDeco(frame.lastMove.from, 'tint', 0.5);
+            addDeco(frame.lastMove.to, 'tint', 0.5);
+        }
+
+        addDeco(frame.selected, 'sel', 0.5);
+        addDeco(frame.checkSq, 'check', 0.5);
+
+        if (frame.drag) {
+            addDeco(squareFromPx(frame.drag.x, frame.drag.y), 'drag', 0.5);
+        }
 
         for (let sq = 0; sq < 64; sq += 1) {
             const piece = frame.state.board[sq];
@@ -394,6 +452,16 @@ async function createRenderer(canvas) {
             );
             spriteCount += 1;
         }
+
+        for (const move of frame.legalMoves) {
+            const occupant = frame.state.board[move.to];
+            const captures = move.flag === FLAG_EP
+                || (occupant !== 0 && colorOf(occupant) !== frame.state.turn);
+
+            addDeco(move.to, captures ? 'ring' : 'dot', captures ? 0.43 : 0.5);
+        }
+
+        addDeco(frame.cursorSq, 'cursor', 0.5);
 
         /* The dragged piece renders last, enlarged, at the pointer. */
         if (frame.drag) {

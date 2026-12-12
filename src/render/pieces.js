@@ -7,7 +7,7 @@ import { BISHOP, BLACK, KING, KNIGHT, PAWN, QUEEN, ROOK, WHITE } from '../engine
 
 const DESIGN = 100;
 const COLS = 8;
-const ROWS = 6;
+const ROWS = 8;
 const DEFAULT_TILE_PX = 128;
 
 const WHITE_FILL = '#ffffff';
@@ -15,9 +15,23 @@ const BLACK_FILL = '#3d3d3d';
 const OUTLINE_DARK = '#2b2b2b';
 const OUTLINE_LIGHT = '#d9d9d9';
 
-/* Tile slots (48, 44 used): white P..K 0..5, black P..K 6..11, white file
+/* Tile slots (57 used): white P..K 0..5, black P..K 6..11, white file
    glyphs 'a'..'h' 12..19, white rank glyphs '1'..'8' 20..27, black file
    glyphs 28..35, black rank glyphs 36..43. */
+
+/* Decoration tile slots (Task 9): flat overlays drawn as sprites so square
+   highlights ride the proven sprite path instead of shader flag reads. */
+const DECO_BASE = { tint: 44, sel: 46, dot: 48, check: 50, drag: 53, ring: 55 };
+const DECO_CURSOR = 52;
+const DECO_COLORS = {
+    tint: ['rgb(236,227,166)', 'rgb(158,171,84)'],
+    sel: ['rgb(240,231,180)', 'rgb(168,179,92)'],
+    dot: ['rgb(153,153,135)', 'rgb(75,97,53)'],
+    check: ['rgb(224,117,106)', 'rgb(176,83,56)'],
+    drag: ['rgb(195,222,176)', 'rgb(111,162,88)'],
+    ring: ['rgb(153,153,135)', 'rgb(75,97,53)'],
+};
+const CURSOR_COLOR = 'rgb(255,255,255)';
 
 /**
  * Atlas tile of a piece: white P..K 0..5, black P..K 6..11 (same mapping as
@@ -332,10 +346,58 @@ function drawGlyphTile(ctx, ch, dark, tile, tilePx) {
 }
 
 /**
- * Build the 8x6 piece + coordinate atlas on an OffscreenCanvas.
+ * Atlas tile of a square decoration overlay.
+ *
+ * @param {string} kind - 'tint', 'sel', 'dot', 'check', 'drag', 'ring' or 'cursor'
+ * @param {boolean} dark - true for the variant meant on dark squares
+ * @returns {number} tile index
+ */
+function decoTile(kind, dark) {
+    if (kind === 'cursor') {
+        return DECO_CURSOR;
+    }
+
+    return DECO_BASE[kind] + (dark ? 1 : 0);
+}
+
+/**
+ * Bake one decoration overlay into its atlas tile.
+ *
+ * @param {object} ctx - atlas 2D context
+ * @param {string} kind - overlay kind
+ * @param {boolean} dark - true for the dark-square variant
+ * @param {number} tile - atlas tile index
+ * @param {number} tilePx - tile edge in pixels
+ * @returns {void}
+ */
+function drawDecoTile(ctx, kind, dark, tile, tilePx) {
+    ctx.save();
+    ctx.translate((tile % COLS) * tilePx, Math.floor(tile / COLS) * tilePx);
+    ctx.scale(tilePx / DESIGN, tilePx / DESIGN);
+    ctx.fillStyle = kind === 'cursor' ? CURSOR_COLOR : DECO_COLORS[kind][dark ? 1 : 0];
+    ctx.strokeStyle = ctx.fillStyle;
+
+    if (kind === 'dot') {
+        ctx.beginPath();
+        ctx.arc(50, 50, 13, 0, Math.PI * 2);
+        ctx.fill();
+    } else if (kind === 'ring' || kind === 'cursor') {
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(50, 50, 47, 0, Math.PI * 2);
+        ctx.stroke();
+    } else {
+        ctx.fillRect(0, 0, DESIGN, DESIGN);
+    }
+
+    ctx.restore();
+}
+
+/**
+ * Build the 8x8 piece, coordinate and decoration atlas on an OffscreenCanvas.
  *
  * @param {number} [tilePx=128] - tile edge in pixels
- * @returns {{canvas: object, cols: number, rows: number, pieceTile: function(number, number): number, glyphTile: function(string, boolean): number}} atlas with the baked canvas and tile-index functions
+ * @returns {{canvas: object, cols: number, rows: number, pieceTile: function(number, number): number, glyphTile: function(string, boolean): number, decoTile: function(string, boolean): number}} atlas with the baked canvas and tile-index functions
  */
 function buildAtlas(tilePx = DEFAULT_TILE_PX) {
     const canvas = new OffscreenCanvas(COLS * tilePx, ROWS * tilePx);
@@ -358,7 +420,15 @@ function buildAtlas(tilePx = DEFAULT_TILE_PX) {
         drawGlyphTile(ctx, rank, true, 36 + i, tilePx);
     }
 
-    return { canvas, cols: COLS, rows: ROWS, pieceTile, glyphTile };
+    for (const kind of Object.keys(DECO_BASE)) {
+        for (let dark = 0; dark < 2; dark += 1) {
+            drawDecoTile(ctx, kind, dark === 1, decoTile(kind, dark === 1), tilePx);
+        }
+    }
+
+    drawDecoTile(ctx, 'cursor', false, DECO_CURSOR, tilePx);
+
+    return { canvas, cols: COLS, rows: ROWS, pieceTile, glyphTile, decoTile };
 }
 
 export {
@@ -366,4 +436,5 @@ export {
     drawPiece,
     glyphTile,
     pieceTile,
+    decoTile,
 };
