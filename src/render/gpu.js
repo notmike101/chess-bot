@@ -2,7 +2,7 @@
    square-flag storage buffer, one instanced sprite pass sampling the
    procedural piece/glyph atlas. All geometry math is in canvas device
    pixels; the board is the largest centered square inside the canvas. */
-import { colorOf, FLAG_EP, typeOf } from '../engine/board.js';
+import { colorOf, typeOf } from '../engine/board.js';
 import { buildAtlas, pieceTile } from './pieces.js';
 
 /* Palette mirrors styles.css: --bg #262421, --light-sq #ebecd0, --dark-sq #739552. */
@@ -11,21 +11,9 @@ const LIGHT_RGB = [235 / 255, 236 / 255, 208 / 255];
 const DARK_RGB = [115 / 255, 149 / 255, 82 / 255];
 
 const UNIFORM_BYTES = 64;
-const FLAGS_BYTES = 256; /* 64 u32 */
 const MAX_SPRITES = 96; /* <= 32 pieces + 16 glyphs + drag headroom */
 const SPRITE_BYTES = MAX_SPRITES * 16;
 const TILE_PX = 128;
-
-/* Square flag bits (see plan Task 7). */
-const FLAG_SELECTED = 1;
-const FLAG_LAST_FROM = 2;
-const FLAG_LAST_TO = 4;
-const FLAG_CHECK = 8;
-const FLAG_HOVER = 16;
-const FLAG_CURSOR = 32;
-const FLAG_LEGAL_DOT = 64;
-const FLAG_LEGAL_RING = 128;
-const FLAG_DRAG_TARGET = 256;
 
 /* FrameUniforms is a flat f32 array so JS and WGSL share one index map:
    0 originX, 1 originY, 2 boardSize, 3 flip, 4-6 lightColor, 8-10
@@ -44,7 +32,6 @@ struct VsOut {
 
 const BOARD_WGSL = `${UNIFORM_STRUCT_HEAD}
 @group(0) @binding(0) var<uniform> uniforms : FrameUniforms;
-@group(0) @binding(1) var<storage, read> flags : array<u32>;
 
 @vertex
 fn vs_main(@builtin(vertex_index) vi : u32) -> VsOut {
@@ -83,7 +70,6 @@ fn fs_main(@location(0) uv : vec2f) -> @location(0) vec4f {
     return vec4f(${CLEAR_RGB[0]}, ${CLEAR_RGB[1]}, ${CLEAR_RGB[2]}, 1.0); /* frame bg #262421 */
   }
 
-  let flag = flags[sq];
   /* Checker parity uses BOARD file/rank (not display coords) so a1 is dark
      and h1 light regardless of flip: file+rank even -> dark. */
   let file = sq % 8;
@@ -91,53 +77,6 @@ fn fs_main(@location(0) uv : vec2f) -> @location(0) vec4f {
   let dark = vec3f(uniforms.data[8], uniforms.data[9], uniforms.data[10]);
   let light = vec3f(uniforms.data[4], uniforms.data[5], uniforms.data[6]);
   var color = select(dark, light, (file + rank) % 2 == 0);
-
-  if ((flag & 2u) != 0u || (flag & 4u) != 0u) { /* last move tint */
-    color = mix(color, vec3f(0.93, 0.83, 0.35), 0.35);
-  }
-
-  if ((flag & 1u) != 0u) { /* selected */
-    color = mix(color, vec3f(0.93, 0.83, 0.35), 0.55);
-  }
-
-  if ((flag & 16u) != 0u) { /* hover */
-    color = mix(color, vec3f(1.0), 0.10);
-  }
-
-  if ((flag & 8u) != 0u) { /* check: red radial */
-    let c = fract(uv * 8.0) - 0.5;
-    let d = length(c);
-
-    color = mix(color, vec3f(0.85, 0.15, 0.15), smoothstep(0.55, 0.1, d) * 0.75);
-  }
-
-  if ((flag & 64u) != 0u || (flag & 128u) != 0u) { /* legal dot / capture ring */
-    let c = fract(uv * 8.0) - 0.5;
-    let d = length(c);
-
-    if ((flag & 128u) != 0u) {
-      if (d > 0.36 && d < 0.44) {
-        color = mix(color, vec3f(0.0), 0.35);
-      }
-    } else {
-      if (d < 0.13) {
-        color = mix(color, vec3f(0.0), 0.35);
-      }
-    }
-  }
-
-  if ((flag & 32u) != 0u) { /* keyboard cursor ring */
-    let c = fract(uv * 8.0);
-    let edge = min(min(c.x, 1.0 - c.x), min(c.y, 1.0 - c.y));
-
-    if (edge < 0.045) {
-      color = mix(color, vec3f(1.0), 0.85);
-    }
-  }
-
-  if ((flag & 256u) != 0u) { /* drag target tint */
-    color = mix(color, vec3f(0.4, 0.75, 0.4), 0.30);
-  }
 
   return vec4f(color, 1.0);
 }
@@ -195,12 +134,6 @@ fn fs_main(@location(0) uv : vec2f) -> @location(0) vec4f {
  * @typedef {object} Frame
  * @property {import('../engine/board.js').State} state - position being displayed
  * @property {boolean} flipped - true when black sits at the bottom
- * @property {number} selected - selected square index, or -1
- * @property {Array<import('../engine/board.js').Move>} legalMoves - moves available from `selected` (or [])
- * @property {{from: number, to: number}|null} lastMove - squares of the most recent move
- * @property {number} checkSq - king square in check, or -1
- * @property {number} hoverSq - hovered square, or -1
- * @property {number} cursorSq - keyboard cursor square, or -1
  * @property {{move: import('../engine/board.js').Move, x: number, y: number}|null} drag - piece following the pointer (px, canvas space)
  */
 
@@ -292,16 +225,11 @@ async function createRenderer(canvas) {
         size: UNIFORM_BYTES,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
-    const flagsBuffer = device.createBuffer({
-        size: FLAGS_BYTES,
-        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
     const spriteBuffer = device.createBuffer({
         size: SPRITE_BYTES,
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
     const uniformData = new Float32Array(UNIFORM_BYTES / 4);
-    const flagData = new Uint32Array(FLAGS_BYTES / 4);
     const spriteData = new ArrayBuffer(SPRITE_BYTES);
     const spriteF32 = new Float32Array(spriteData);
     const spriteU32 = new Uint32Array(spriteData);
@@ -331,7 +259,6 @@ async function createRenderer(canvas) {
         layout: boardPipeline.getBindGroupLayout(0),
         entries: [
             { binding: 0, resource: { buffer: uniformBuffer } },
-            { binding: 1, resource: { buffer: flagsBuffer } },
         ],
     });
     const spriteBindGroup = device.createBindGroup({
@@ -406,74 +333,14 @@ async function createRenderer(canvas) {
             return [originX + (displayCol + 0.5) * cell, originY + (displayRow + 0.5) * cell];
         };
 
-        /**
-         * Inverse of centerOf: canvas px to board square, or -1 off-board.
-         *
-         * @param {number} x - pointer x in canvas px
-         * @param {number} y - pointer y in canvas px
-         * @returns {number} board square index, or -1
-         */
-        const squareFromPx = (x, y) => {
-            const displayCol = Math.floor((x - originX) / cell);
-            const displayRow = Math.floor((y - originY) / cell);
-
-            if (displayCol < 0 || displayCol > 7 || displayRow < 0 || displayRow > 7) {
-                return -1;
-            }
-
-            const file = flipped ? 7 - displayCol : displayCol;
-            const rank = flipped ? displayRow : 7 - displayRow;
-
-            return rank * 8 + file;
-        };
-
         uniformData[0] = originX;
         uniformData[1] = originY;
         uniformData[2] = boardSize;
         uniformData[3] = flipped ? 1 : 0;
         uniformData[13] = width;
         uniformData[14] = height;
+
         device.queue.writeBuffer(uniformBuffer, 0, uniformData);
-
-        flagData.fill(0);
-
-        /**
-         * OR a flag bit onto a board square, ignoring out-of-range indices.
-         *
-         * @param {number} sq - square index, or -1
-         * @param {number} bit - flag bit to set
-         * @returns {void}
-         */
-        const setFlag = (sq, bit) => {
-            if (sq >= 0 && sq < 64) {
-                flagData[sq] |= bit;
-            }
-        };
-
-        setFlag(frame.selected, FLAG_SELECTED);
-
-        if (frame.lastMove) {
-            setFlag(frame.lastMove.from, FLAG_LAST_FROM);
-            setFlag(frame.lastMove.to, FLAG_LAST_TO);
-        }
-
-        setFlag(frame.checkSq, FLAG_CHECK);
-        setFlag(frame.hoverSq, FLAG_HOVER);
-        setFlag(frame.cursorSq, FLAG_CURSOR);
-
-        for (const move of frame.legalMoves) {
-            const occupant = frame.state.board[move.to];
-            const captures = move.flag === FLAG_EP
-                || (occupant !== 0 && colorOf(occupant) !== frame.state.turn);
-
-            flagData[move.to] |= captures ? FLAG_LEGAL_RING : FLAG_LEGAL_DOT;
-        }
-
-        if (frame.drag) {
-            setFlag(squareFromPx(frame.drag.x, frame.drag.y), FLAG_DRAG_TARGET);
-        }
-
-        device.queue.writeBuffer(flagsBuffer, 0, flagData);
 
         let spriteCount = 0;
 
