@@ -33,8 +33,9 @@ import {
     typeOf,
 } from '../engine/board.js';
 import { evaluateWhite, PIECE_VALUES } from '../engine/search.js';
+import { encodeShare, toPgn } from '../pgn.js';
 import { drawPiece } from '../render/pieces.js';
-import { renderCaptured, renderClocks, renderEvalBar, renderMoveList, setNames } from './panels.js';
+import { navPly, renderCaptured, renderClocks, renderEvalBar, renderMoveList, setNames } from './panels.js';
 
 /* Promotion choices in chess.com button order. */
 const PROMO_TYPES = [QUEEN, ROOK, BISHOP, KNIGHT];
@@ -83,6 +84,18 @@ function createApp({ canvas, renderer, onSound }) {
     const capturedBottom = document.getElementById('captured-bottom');
     const nameTop = document.getElementById('name-top');
     const nameBottom = document.getElementById('name-bottom');
+    const reviewBanner = document.getElementById('review-banner');
+    const reviewBannerText = document.getElementById('review-banner-text');
+    const reviewLiveBtn = document.getElementById('review-live-btn');
+    const reviewNav = document.getElementById('review-nav');
+    const navFirstBtn = document.getElementById('nav-first');
+    const navPrevBtn = document.getElementById('nav-prev');
+    const navNextBtn = document.getElementById('nav-next');
+    const navLastBtn = document.getElementById('nav-last');
+    const shareRow = document.getElementById('share-row');
+    const copyLinkBtn = document.getElementById('copy-link-btn');
+    const copyPgnBtn = document.getElementById('copy-pgn-btn');
+    const downloadPgnBtn = document.getElementById('download-pgn-btn');
     const evalFill = document.getElementById('eval-fill');
 
     const startFen = fenOf(initialState());
@@ -93,7 +106,8 @@ function createApp({ canvas, renderer, onSound }) {
     let hashCounts = new Map([[startFen, 1]]);
     let phase = 'user';
     let result = null;
-    let review = null;
+    let reviewPly = null;
+    let sharedGame = false;
     let flipped = false;
     let userColor = WHITE;
     let selected = -1;
@@ -140,16 +154,15 @@ function createApp({ canvas, renderer, onSound }) {
      */
     function render() {
         const rect = canvas.getBoundingClientRect();
+        const view = viewState();
 
         renderer.render({
-            state,
+            state: view,
             flipped,
             selected,
             legalMoves,
-            lastMove: history.length === 0
-                ? null
-                : { from: history[history.length - 1].from, to: history[history.length - 1].to },
-            checkSq: inCheck(state, state.turn) ? kingSquare(state, state.turn) : -1,
+            lastMove: reviewLastMove(),
+            checkSq: inCheck(view, view.turn) ? kingSquare(view, view.turn) : -1,
             cursorSq,
             drag: drag === null || !drag.moved
                 ? null
@@ -159,6 +172,36 @@ function createApp({ canvas, renderer, onSound }) {
                         y: (drag.clientY - rect.top) * (canvas.height / rect.height),
                     },
         });
+    }
+
+    /**
+     * Position on display: the review position, or the live state.
+     *
+     * @returns {import('../engine/board.js').State} position to display
+     */
+    function viewState() {
+        if (reviewPly === null || reviewPly >= history.length) {
+            return state;
+        }
+
+        return parseFen(reviewPly === 0 ? startFen : history[reviewPly].fen);
+    }
+
+    /**
+     * Last-move tint squares for the displayed position.
+     *
+     * @returns {{from: number, to: number}|null} squares to tint
+     */
+    function reviewLastMove() {
+        if (reviewPly !== null) {
+            return reviewPly === 0
+                ? null
+                : { from: history[reviewPly - 1].from, to: history[reviewPly - 1].to };
+        }
+
+        return history.length === 0
+            ? null
+            : { from: history[history.length - 1].from, to: history[history.length - 1].to };
     }
 
     /**
@@ -201,15 +244,27 @@ function createApp({ canvas, renderer, onSound }) {
     }
 
     /**
-     * Paint both clock faces for the current turn and flip orientation.
+     * Paint both clock faces for the displayed position, frozen in review.
      *
      * @returns {void}
      */
     function paintClockFaces() {
         const whiteEl = flipped ? clockTop : clockBottom;
         const blackEl = flipped ? clockBottom : clockTop;
+        let whiteMs = clock.whiteMs;
+        let blackMs = clock.blackMs;
+        let turn = state.turn;
 
-        renderClocks(whiteEl, blackEl, clock, state.turn);
+        if (reviewPly !== null) {
+            const entry = reviewPly === 0 ? null : history[reviewPly];
+            const initial = TIME_CONTROLS[tcKey]?.initialMs ?? 0;
+
+            whiteMs = entry === null ? initial : entry.whiteMs;
+            blackMs = entry === null ? initial : entry.blackMs;
+            turn = reviewPly === 0 ? WHITE : opposite(history[reviewPly - 1].mover);
+        }
+
+        renderClocks(whiteEl, blackEl, { whiteMs, blackMs, tc: clock.tc }, turn);
     }
 
     /**
@@ -227,7 +282,12 @@ function createApp({ canvas, renderer, onSound }) {
             });
         }
 
-        renderMoveList(moveListEl, sanPairs, history.length, null);
+        renderMoveList(
+            moveListEl,
+            sanPairs,
+            reviewPly === null ? history.length : reviewPly,
+            (ply) => setReview(ply >= history.length ? null : ply),
+        );
 
         const topColor = opposite(userColor);
         const topCaptured = history
@@ -240,9 +300,50 @@ function createApp({ canvas, renderer, onSound }) {
 
         renderCaptured(capturedTop, topCaptured, diff < 0 ? Math.round(-diff / 100) : 0);
         renderCaptured(capturedBottom, bottomCaptured, diff > 0 ? Math.round(diff / 100) : 0);
-        renderEvalBar(evalFill, evaluateWhite(state));
+        renderEvalBar(evalFill, evaluateWhite(viewState()));
         setNames(nameTop, nameBottom, { top: 'Chess Bot (~1000)', bottom: 'You' });
+        updateReviewUI();
         paintClockFaces();
+    }
+
+    /**
+     * Show or hide the review banner, nav row and share row with their text.
+     *
+     * @returns {void}
+     */
+    function updateReviewUI() {
+        const reviewing = reviewPly !== null;
+
+        reviewNav.hidden = !reviewing && !sharedGame;
+        shareRow.hidden = !(phase === 'over' || reviewing || sharedGame);
+
+        if (reviewing) {
+            reviewBanner.hidden = false;
+            reviewBannerText.textContent = `Reviewing move ${Math.ceil(reviewPly / 2)} of ${Math.ceil(history.length / 2)}.`;
+        } else if (sharedGame) {
+            reviewBanner.hidden = false;
+            reviewBannerText.textContent = 'Viewing a shared game — press New game to play.';
+        } else {
+            reviewBanner.hidden = true;
+        }
+    }
+
+    /**
+     * Enter or leave review mode at one ply (null returns to the live game).
+     *
+     * @param {number|null} ply - ply to display, or null for live
+     * @returns {void}
+     */
+    function setReview(ply) {
+        reviewPly = ply;
+        selected = -1;
+        legalMoves = [];
+        updatePanels();
+        render();
+
+        if (ply !== null) {
+            announce(`Reviewing move ${Math.ceil(ply / 2)}.`);
+        }
     }
 
     /**
@@ -252,7 +353,7 @@ function createApp({ canvas, renderer, onSound }) {
      * @returns {void}
      */
     function clockLoop(now) {
-        if (phase !== 'over') {
+        if (phase === 'user' || phase === 'botThinking') {
             tickClock(clock, state.turn, now);
 
             const faller = flagFall(clock);
@@ -414,6 +515,7 @@ function createApp({ canvas, renderer, onSound }) {
             setStatus(resultText(over));
             announce(`${resultText(over)} Game over.`);
             onSound?.('gameover');
+            updatePanels();
             render();
 
             return;
@@ -573,7 +675,11 @@ function createApp({ canvas, renderer, onSound }) {
         }
 
         if (event.key === 'Escape') {
-            clearSelection();
+            if (reviewPly !== null) {
+                setReview(null);
+            } else {
+                clearSelection();
+            }
         }
     }
 
@@ -855,7 +961,7 @@ function createApp({ canvas, renderer, onSound }) {
         }
 
         result = null;
-        review = null;
+        reviewPly = null;
         selected = -1;
         legalMoves = [];
         cursorSq = -1;
@@ -912,6 +1018,7 @@ function createApp({ canvas, renderer, onSound }) {
         result = userColor === WHITE ? 'black' : 'white';
         setStatus(result === 'white' ? 'You resigned. White wins.' : 'You resigned. Black wins.');
         announce('You resigned. Game over.');
+        updatePanels();
         render();
     }
 
@@ -940,7 +1047,8 @@ function createApp({ canvas, renderer, onSound }) {
         history = [];
         hashCounts = new Map([[startFen, 1]]);
         result = null;
-        review = null;
+        reviewPly = null;
+        sharedGame = false;
         selected = -1;
         legalMoves = [];
         cursorSq = -1;
@@ -1018,7 +1126,7 @@ function createApp({ canvas, renderer, onSound }) {
             turn: state.turn,
             phase,
             result,
-            reviewPly: review === null ? null : review.ply,
+            reviewPly,
             historyLength: history.length,
             lastMove: history.length === 0
                 ? null
@@ -1026,22 +1134,185 @@ function createApp({ canvas, renderer, onSound }) {
         };
     }
 
+    /**
+     * Share payload for the current game.
+     *
+     * @returns {object} payload {v, tc, result, white, black, moves}
+     */
+    function sharePayload() {
+        let resultTok = '*';
+
+        switch (result) {
+            case 'white': {
+                resultTok = '1-0';
+
+                break;
+            }
+            case 'black': {
+                resultTok = '0-1';
+
+                break;
+            }
+            case 'draw': {
+                resultTok = '0.5-0.5';
+
+                break;
+            }
+        // No default
+        }
+
+        return {
+            v: 1,
+            tc: tcKey,
+            result: resultTok,
+            white: userColor === WHITE ? 'You' : 'Chess Bot (~1000)',
+            black: userColor === WHITE ? 'Chess Bot (~1000)' : 'You',
+            moves: history.map((entry) => entry.uci),
+        };
+    }
+
+    /**
+     * Metadata block for the PGN export of the current game.
+     *
+     * @returns {object} game metadata for toPgn
+     */
+    function pgnGame() {
+        return {
+            dateIso: new Date().toISOString().slice(0, 10).replaceAll('-', '.'),
+            whiteName: userColor === WHITE ? 'You' : 'Chess Bot (~1000)',
+            blackName: userColor === WHITE ? 'Chess Bot (~1000)' : 'You',
+            result: sharePayload().result,
+            sanList: history.map((entry) => entry.san),
+            tcLabel: tcKey,
+        };
+    }
+
+    /**
+     * Copy text with a textarea fallback and a status line on failure.
+     *
+     * @param {string} text - text to copy
+     * @param {HTMLElement} button - button that shows 'Copied!' feedback
+     * @param {string} failText - status line text when copying fails
+     * @returns {void}
+     */
+    function copyText(text, button, failText) {
+        /**
+         * Show transient 'Copied!' feedback on the source button.
+         *
+         * @returns {void}
+         */
+        const done = () => {
+            button.textContent = 'Copied!';
+            setTimeout(() => {
+                button.textContent = button.dataset.label;
+            }, 1_500);
+        };
+
+        /**
+         * Fallback: hidden textarea plus execCommand('copy').
+         *
+         * @returns {void}
+         */
+        const fallback = () => {
+            const area = document.createElement('textarea');
+
+            area.value = text;
+            area.readOnly = true;
+            area.className = 'visually-hidden';
+            document.body.append(area);
+            area.select();
+
+            if (document.execCommand('copy')) {
+                done();
+            } else {
+                setStatus(failText);
+            }
+
+            area.remove();
+        };
+
+        if (navigator.clipboard?.writeText !== undefined) {
+            navigator.clipboard.writeText(text).then(done, fallback);
+        } else {
+            fallback();
+        }
+    }
+
+    /**
+     * Download the current game as a PGN file.
+     *
+     * @returns {void}
+     */
+    function downloadPgn() {
+        const url = URL.createObjectURL(new Blob([toPgn(pgnGame())], { type: 'text/plain' }));
+        const anchor = document.createElement('a');
+
+        anchor.href = url;
+        anchor.download = 'chess-bot.pgn';
+        anchor.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    }
+
+    /**
+     * Boot hook: load a decoded share payload as a review-only game.
+     *
+     * @param {object} payload - decoded share payload
+     * @returns {boolean} false when the move list was illegal
+     */
+    function loadShared(payload) {
+        if (!loadGame(payload.moves)) {
+            console.warn('Ignoring shared game with illegal moves.');
+
+            return false;
+        }
+
+        sharedGame = true;
+        phase = 'shared';
+        setStatus('Viewing a shared game — press New game to play.');
+        updatePanels();
+
+        return true;
+    }
+
+    /**
+     * Document-level Escape: leave review mode even when the canvas lacks focus.
+     *
+     * @param {KeyboardEvent} event - keydown anywhere in the document
+     * @returns {void}
+     */
+    function onDocumentKeydown(event) {
+        if (event.key === 'Escape' && reviewPly !== null && modal.hidden) {
+            setReview(null);
+        }
+    }
+
     canvas.addEventListener('pointerdown', onPointerDown);
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerup', onPointerUp);
     canvas.addEventListener('pointercancel', onPointerCancel);
     canvas.addEventListener('keydown', onCanvasKeydown);
+    document.addEventListener('keydown', onDocumentKeydown);
     worker.addEventListener('message', onWorkerMessage);
     undoBtn.addEventListener('click', undo);
     resignBtn.addEventListener('click', onResignClick);
     newGameBtn.addEventListener('click', () => startGame({ side: sideSelect.value, tcKey: tcSelect.value }));
+    reviewLiveBtn.addEventListener('click', () => setReview(null));
+    navFirstBtn.addEventListener('click', () => setReview(navPly(reviewPly === null ? history.length : reviewPly, history.length, 'first')));
+    navPrevBtn.addEventListener('click', () => setReview(navPly(reviewPly === null ? history.length : reviewPly, history.length, 'prev')));
+    navNextBtn.addEventListener('click', () => setReview(navPly(reviewPly === null ? history.length : reviewPly, history.length, 'next')));
+    navLastBtn.addEventListener('click', () => setReview(navPly(reviewPly === null ? history.length : reviewPly, history.length, 'last')));
+    copyLinkBtn.dataset.label = copyLinkBtn.textContent;
+    copyPgnBtn.dataset.label = copyPgnBtn.textContent;
+    copyLinkBtn.addEventListener('click', () => copyText(`${location.origin}${location.pathname}${encodeShare(sharePayload())}`, copyLinkBtn, 'Copy failed — see the status line.'));
+    copyPgnBtn.addEventListener('click', () => copyText(toPgn(pgnGame()), copyPgnBtn, 'Copy failed.'));
+    downloadPgnBtn.addEventListener('click', downloadPgn);
 
     buildPromoButtons();
-    globalThis.__chessbot = Object.freeze({ playUci, snapshot, loadGame });
+    globalThis.__chessbot = Object.freeze({ playUci, snapshot, loadGame, loadShared });
     requestAnimationFrame(clockLoop);
     startGame({ side: sideSelect.value, tcKey: tcSelect.value });
 
-    return { startGame, render, playUci, snapshot };
+    return { startGame, render, playUci, snapshot, loadShared };
 }
 
 export {
