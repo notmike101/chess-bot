@@ -139,7 +139,7 @@ fn fs_main(@location(0) uv : vec2f) -> @location(0) vec4f {
  * @property {{from: number, to: number}|null} lastMove - squares of the most recent move
  * @property {number} checkSq - king square in check, or -1
  * @property {number} cursorSq - keyboard cursor square, or -1
- * @property {{move: import('../engine/board.js').Move, x: number, y: number}|null} drag - piece following the pointer (px, canvas space)
+ * @property {{piece: number, from: number, x: number, y: number}|null} drag - held piece (code + origin square) following the pointer (px, canvas space)
  */
 
 /**
@@ -409,6 +409,12 @@ async function createRenderer(canvas) {
                 continue;
             }
 
+            /* The held piece is lifted: its origin square shows empty while
+               the enlarged copy follows the pointer. */
+            if (frame.drag !== null && sq === frame.drag.from) {
+                continue;
+            }
+
             const [cx, cy] = centerOf(sq);
 
             writeSprite(spriteF32, spriteU32, spriteCount, cx, cy, cell * 0.5, pieceTile(colorOf(piece), typeOf(piece)));
@@ -464,13 +470,9 @@ async function createRenderer(canvas) {
         addDeco(frame.cursorSq, 'cursor', 0.5);
 
         /* The dragged piece renders last, enlarged, at the pointer. */
-        if (frame.drag) {
-            const dragged = frame.state.board[frame.drag.move.from];
-
-            if (dragged !== 0) {
-                writeSprite(spriteF32, spriteU32, spriteCount, frame.drag.x, frame.drag.y, cell * 0.5 * 1.12, pieceTile(colorOf(dragged), typeOf(dragged)));
-                spriteCount += 1;
-            }
+        if (frame.drag !== null && frame.drag.piece !== 0) {
+            writeSprite(spriteF32, spriteU32, spriteCount, frame.drag.x, frame.drag.y, cell * 0.5 * 1.12, pieceTile(colorOf(frame.drag.piece), typeOf(frame.drag.piece)));
+            spriteCount += 1;
         }
 
         device.queue.writeBuffer(spriteBuffer, 0, spriteData, 0, spriteCount * 16);

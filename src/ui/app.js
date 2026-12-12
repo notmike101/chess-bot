@@ -49,6 +49,26 @@ const PROMO_LETTERS = ['n', 'b', 'r', 'q'];
 const DRAG_THRESHOLD_PX = 5;
 
 /**
+ * The rook's own square of a castling move, so dropping the dragged king
+ * onto the rook castles as well. Never a legal king destination while the
+ * rook stands there, so the mapping is unambiguous; -1 for other moves.
+ *
+ * @param {object} move - legal move from generateMoves
+ * @returns {number} rook square, or -1 when the move is not a castle
+ */
+function castleRookSquare(move) {
+    if (move.flag === FLAG_CASTLE_K) {
+        return move.to + 1;
+    }
+
+    if (move.flag === FLAG_CASTLE_Q) {
+        return move.to - 2;
+    }
+
+    return -1;
+}
+
+/**
  * Format a move as a UCI string like 'e2e4' or 'e7e8q'.
  *
  * @param {import('../engine/board.js').Move} move - move to format
@@ -170,7 +190,8 @@ function createApp({ canvas, renderer, onSound }) {
             drag: drag === null || !drag.moved
                 ? null
                 : {
-                        move: drag.piece,
+                        piece: drag.piece,
+                        from: drag.from,
                         x: (drag.clientX - rect.left) * (canvas.width / rect.width),
                         y: (drag.clientY - rect.top) * (canvas.height / rect.height),
                     },
@@ -843,7 +864,9 @@ function createApp({ canvas, renderer, onSound }) {
         }
 
         if (down.moved) {
-            const targets = legalMoves.filter((move) => move.from === down.from && move.to === sq);
+            const targets = legalMoves.filter(
+                (move) => move.from === down.from && (move.to === sq || castleRookSquare(move) === sq),
+            );
 
             if (targets.length === 1) {
                 clearSelection();
