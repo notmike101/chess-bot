@@ -1164,6 +1164,27 @@ function sanOf(state, move) {
     return san;
 }
 
+/**
+ * Find the legal move matching a UCI string like 'e2e4' or 'e7e8q'.
+ *
+ * @param {State} state - position to search
+ * @param {string} uci - move in UCI notation
+ * @returns {Move|null} the matching legal move, or null when not legal
+ */
+function moveByUci(state, uci) {
+    const promoLetter = uci.length === 5 ? uci[4] : '';
+    const from = sqOf(uci.charCodeAt(0) - 97, uci.charCodeAt(1) - 49);
+    const to = sqOf(uci.charCodeAt(2) - 97, uci.charCodeAt(3) - 49);
+
+    return generateMoves(state).find(
+        (move) => move.from === from
+            && move.to === to
+            && (promoLetter === ''
+                ? move.promo === 0
+                : 'nbrq'.indexOf(promoLetter) + 2 === typeOf(move.promo)),
+    ) ?? null;
+}
+
 export {
     WHITE,
     BLACK,
@@ -1201,4 +1222,5 @@ export {
     gameOver,
     insufficientMaterial,
     sanOf,
+    moveByUci,
 };

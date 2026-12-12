@@ -8,6 +8,7 @@ import {
     generateMoves,
     inCheck,
     makeMove,
+    moveByUci,
     parseFen,
     rankOf,
     sanOf,
@@ -37,7 +38,7 @@ function uciOf(move) {
  * @returns {import('../src/engine/board.js').Move} the matching legal move
  */
 function findMove(state, uci) {
-    const move = generateMoves(state).find((m) => uciOf(m) === uci);
+    const move = moveByUci(state, uci);
 
     assert.ok(move, `no legal move ${uci}`);
 

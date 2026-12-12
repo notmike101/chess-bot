@@ -1,0 +1,776 @@
+/* Task 8 controller: selection and click-to-move, promotion modal, worker
+   handoff, undo/resign, keyboard cursor skeleton, live announcements. */
+import {
+    BISHOP,
+    BLACK,
+    KNIGHT,
+    QUEEN,
+    ROOK,
+    WHITE,
+    colorOf,
+    fenOf,
+    gameOver,
+    generateMoves,
+    initialState,
+    makeMove,
+    moveByUci,
+    parseFen,
+    sanOf,
+    squareName,
+    typeOf,
+} from '../engine/board.js';
+import { drawPiece } from '../render/pieces.js';
+
+/* Promotion choices in chess.com button order. */
+const PROMO_TYPES = [QUEEN, ROOK, BISHOP, KNIGHT];
+const PROMO_NAMES = ['queen', 'rook', 'bishop', 'knight'];
+const PROMO_LETTERS = ['n', 'b', 'r', 'q'];
+
+/**
+ * Format a move as a UCI string like 'e2e4' or 'e7e8q'.
+ *
+ * @param {import('../engine/board.js').Move} move - move to format
+ * @returns {string} UCI string
+ */
+function uciOf(move) {
+    const promo = move.promo === 0 ? '' : PROMO_LETTERS[typeOf(move.promo) - 2];
+
+    return `${squareName(move.from)}${squareName(move.to)}${promo}`;
+}
+
+/**
+ * Create the game controller: owns state, history, clocks and phases, and
+ * wires clicks, keyboard, buttons, the bot worker and the promotion modal.
+ *
+ * @param {object} deps - injected dependencies
+ * @param {object} deps.canvas - the board canvas element
+ * @param {object} deps.renderer - renderer from gpu.js createRenderer
+ * @param {function(string): void} [deps.onSound] - sound hook (Task 12)
+ * @returns {object} controller API {startGame, render, playUci, snapshot}
+ */
+function createApp({ canvas, renderer, onSound }) {
+    const statusEl = document.getElementById('status');
+    const srLive = document.getElementById('sr-live');
+    const modal = document.getElementById('promotion-modal');
+    const promoOptions = document.getElementById('promotion-options');
+    const undoBtn = document.getElementById('undo-btn');
+    const resignBtn = document.getElementById('resign-btn');
+    const newGameBtn = document.getElementById('new-game-btn');
+    const sideSelect = document.getElementById('side-select');
+    const tcSelect = document.getElementById('tc-select');
+
+    const startFen = fenOf(initialState());
+    const promoButtons = [];
+
+    let state = initialState();
+    let history = [];
+    let hashCounts = new Map([[startFen, 1]]);
+    let phase = 'user';
+    let result = null;
+    let review = null;
+    let flipped = false;
+    let userColor = WHITE;
+    let selected = -1;
+    let legalMoves = [];
+    let cursorSq = -1;
+    let gen = 0;
+    let tcKey = '5+0';
+    let pendingPromo = null;
+    let resignArmed = false;
+    let resignTimer = 0;
+    let clock = { whiteMs: 0, blackMs: 0, incMs: 0, lastNow: 0, unlimited: true };
+
+    const worker = new Worker(new URL('../engine/worker.js', import.meta.url), { type: 'module' });
+
+    /**
+     * Queue text for the screen reader, clearing first so repeats announce.
+     *
+     * @param {string} text - message to announce
+     * @returns {void}
+     */
+    function announce(text) {
+        srLive.textContent = '';
+        requestAnimationFrame(() => {
+            srLive.textContent = text;
+        });
+    }
+
+    /**
+     * Set the status line under the board controls.
+     *
+     * @param {string} text - status line content
+     * @returns {void}
+     */
+    function setStatus(text) {
+        statusEl.textContent = text;
+    }
+
+    /**
+     * Repaint the board from controller state.
+     *
+     * @returns {void}
+     */
+    function render() {
+        renderer.render({
+            state,
+            flipped,
+            drag: null,
+        });
+    }
+
+    /**
+     * Count occurrences of the current position in this game.
+     *
+     * @returns {number} repetition count of the current position
+     */
+    function repetitionCount() {
+        return hashCounts.get(fenOf(state)) ?? 0;
+    }
+
+    /**
+     * Reset clocks from a time-control key ('unlimited', '5+0', ...).
+     *
+     * @param {string} key - time-control key from the select
+     * @returns {void}
+     */
+    function setClock(key) {
+        tcKey = key;
+
+        if (key === 'unlimited') {
+            clock = { whiteMs: 0, blackMs: 0, incMs: 0, lastNow: performance.now(), unlimited: true };
+
+            return;
+        }
+
+        const [baseMin, incSec] = key.split('+').map(Number);
+
+        clock = {
+            whiteMs: baseMin * 60_000,
+            blackMs: baseMin * 60_000,
+            incMs: incSec * 1_000,
+            lastNow: performance.now(),
+            unlimited: false,
+        };
+    }
+
+    /**
+     * Deduct elapsed time from the side to move (no-op when unlimited).
+     *
+     * @returns {void}
+     */
+    function tickClock() {
+        const now = performance.now();
+        const elapsed = Math.max(0, now - clock.lastNow);
+
+        clock.lastNow = now;
+
+        if (clock.unlimited) {
+            return;
+        }
+
+        if (state.turn === WHITE) {
+            clock.whiteMs = Math.max(0, clock.whiteMs - elapsed);
+        } else {
+            clock.blackMs = Math.max(0, clock.blackMs - elapsed);
+        }
+    }
+
+    /**
+     * Add the time control's increment to the side that just moved.
+     *
+     * @param {import('../engine/board.js').Move} move - the move played
+     * @returns {void}
+     */
+    function addIncrement(move) {
+        if (clock.unlimited) {
+            return;
+        }
+
+        if (colorOf(move.piece) === WHITE) {
+            clock.whiteMs += clock.incMs;
+        } else {
+            clock.blackMs += clock.incMs;
+        }
+    }
+
+    /**
+     * Human-readable result line for a gameOver classification.
+     *
+     * @param {{over: boolean, result: string|null, reason: string|null}} over - gameOver classification
+     * @returns {string} result line
+     */
+    function resultText(over) {
+        if (over.result === 'draw') {
+            return `Draw by ${over.reason}.`;
+        }
+
+        const winner = over.result === 'white' ? 'White' : 'Black';
+        const user = userColor === WHITE ? 'white' : 'black';
+        const verdict = over.result === user ? 'You win!' : 'You lose.';
+
+        return `${winner} wins (${over.reason}) ${verdict}`;
+    }
+
+    /**
+     * Ask the worker for the bot's move with a fresh generation tag.
+     *
+     * @returns {void}
+     */
+    function requestBotMove() {
+        gen += 1;
+        worker.postMessage({ type: 'think', gen, fen: fenOf(state) });
+    }
+
+    /**
+     * Handle one worker protocol message.
+     *
+     * @param {object} event - worker message event
+     * @returns {void}
+     */
+    function onWorkerMessage(event) {
+        const data = event.data;
+
+        if (data.type === 'error') {
+            if (phase === 'botThinking') {
+                phase = 'user';
+                setStatus('Bot error — your move.');
+                announce('Bot failed to move. Your move.');
+            }
+
+            return;
+        }
+
+        if (data.type !== 'move' || data.gen !== gen || phase === 'over') {
+            return;
+        }
+
+        const move = moveByUci(state, data.uci);
+
+        if (move === null) {
+            return;
+        }
+
+        commitMove(move);
+    }
+
+    /**
+     * Record and play one move (user or bot), then route to the next phase.
+     *
+     * @param {import('../engine/board.js').Move} move - legal move to play
+     * @returns {void}
+     */
+    function commitMove(move) {
+        const san = sanOf(state, move);
+
+        history.push({
+            fen: fenOf(state),
+            san,
+            uci: uciOf(move),
+            from: move.from,
+            to: move.to,
+            captured: move.captured ?? 0,
+            mover: colorOf(move.piece),
+            whiteMs: clock.whiteMs,
+            blackMs: clock.blackMs,
+        });
+
+        tickClock();
+        makeMove(state, move);
+        addIncrement(move);
+
+        const fen = fenOf(state);
+
+        hashCounts.set(fen, (hashCounts.get(fen) ?? 0) + 1);
+        onSound?.(move.captured ? 'capture' : 'move');
+
+        const over = gameOver(state, repetitionCount());
+
+        if (over.over) {
+            phase = 'over';
+            result = over.result;
+            setStatus(resultText(over));
+            announce(`${resultText(over)} Game over.`);
+            onSound?.('gameover');
+            render();
+
+            return;
+        }
+
+        if (colorOf(move.piece) === userColor) {
+            phase = 'botThinking';
+            setStatus('Bot is thinking...');
+            announce(`You played ${san}. Bot is thinking.`);
+            requestBotMove();
+        } else {
+            phase = 'user';
+            setStatus('Your move.');
+            announce(`Bot played ${san}. Your move.`);
+        }
+
+        render();
+    }
+
+    /**
+     * Clear the current selection and repaint.
+     *
+     * @returns {void}
+     */
+    function clearSelection() {
+        selected = -1;
+        legalMoves = [];
+        render();
+    }
+
+    /**
+     * Click/keyboard intent on one square: select, move or clear.
+     *
+     * @param {number} sq - square index the user acted on
+     * @returns {void}
+     */
+    function intent(sq) {
+        if (phase !== 'user' || sq < 0) {
+            return;
+        }
+
+        if (selected >= 0) {
+            const targets = legalMoves.filter((move) => move.to === sq);
+
+            if (targets.length === 1) {
+                clearSelection();
+                commitMove(targets[0]);
+
+                return;
+            }
+
+            if (targets.length > 1) {
+                clearSelection();
+                openPromotion(targets);
+
+                return;
+            }
+        }
+
+        const piece = state.board[sq];
+
+        if (piece !== 0 && colorOf(piece) === userColor) {
+            selected = sq;
+            legalMoves = generateMoves(state).filter((move) => move.from === sq);
+            render();
+
+            return;
+        }
+
+        clearSelection();
+    }
+
+    /**
+     * Map a pointer event to a board square, or -1 outside the board.
+     *
+     * @param {MouseEvent} event - pointer event on the canvas
+     * @returns {number} square index or -1
+     */
+    function squareOfPointer(event) {
+        const rect = canvas.getBoundingClientRect();
+        const cell = rect.width / 8;
+        const dCol = Math.floor((event.clientX - rect.left) / cell);
+        const dRow = Math.floor((event.clientY - rect.top) / cell);
+
+        if (dCol < 0 || dCol > 7 || dRow < 0 || dRow > 7) {
+            return -1;
+        }
+
+        const file = flipped ? 7 - dCol : dCol;
+        const rank = flipped ? dRow : 7 - dRow;
+
+        return rank * 8 + file;
+    }
+
+    /**
+     * Move the keyboard cursor one display cell, clamped to the board.
+     *
+     * @param {number} dCol - display column delta
+     * @param {number} dRow - display row delta
+     * @returns {void}
+     */
+    function moveCursor(dCol, dRow) {
+        let dColNow;
+        let dRowNow;
+
+        if (cursorSq < 0) {
+            dColNow = flipped ? 3 : 4;
+            dRowNow = 6;
+        } else {
+            const file = cursorSq % 8;
+            const rank = cursorSq >> 3;
+
+            dColNow = flipped ? 7 - file : file;
+            dRowNow = flipped ? rank : 7 - rank;
+        }
+
+        dColNow = Math.min(7, Math.max(0, dColNow + dCol));
+        dRowNow = Math.min(7, Math.max(0, dRowNow + dRow));
+
+        const file = flipped ? 7 - dColNow : dColNow;
+        const rank = flipped ? dRowNow : 7 - dRowNow;
+
+        cursorSq = rank * 8 + file;
+        render();
+    }
+
+    /**
+     * Arrow keys move the cursor; Enter/Space act like a click on it.
+     *
+     * @param {KeyboardEvent} event - keydown on the canvas
+     * @returns {void}
+     */
+    function onCanvasKeydown(event) {
+        const steps = {
+            ArrowUp: [0, -1],
+            ArrowDown: [0, 1],
+            ArrowLeft: [-1, 0],
+            ArrowRight: [1, 0],
+        };
+        const step = steps[event.key];
+
+        if (step !== undefined) {
+            event.preventDefault();
+            moveCursor(step[0], step[1]);
+
+            return;
+        }
+
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+
+            if (cursorSq >= 0) {
+                intent(cursorSq);
+            }
+
+            return;
+        }
+
+        if (event.key === 'Escape') {
+            clearSelection();
+        }
+    }
+
+    /**
+     * Play the promotion move chosen by button index.
+     *
+     * @param {number} index - promotion button index
+     * @returns {void}
+     */
+    function choosePromotion(index) {
+        if (pendingPromo === null) {
+            return;
+        }
+
+        const move = pendingPromo.find((candidate) => typeOf(candidate.promo) === PROMO_TYPES[index]);
+
+        pendingPromo = null;
+        modal.hidden = true;
+
+        if (move !== undefined) {
+            commitMove(move);
+        }
+
+        canvas.focus();
+    }
+
+    /**
+     * Hide the promotion modal without playing a move.
+     *
+     * @returns {void}
+     */
+    function closePromotion() {
+        pendingPromo = null;
+        modal.hidden = true;
+        canvas.focus();
+        render();
+    }
+
+    /**
+     * Trap Tab inside the modal; Escape cancels it.
+     *
+     * @param {KeyboardEvent} event - keydown inside the modal
+     * @returns {void}
+     */
+    function onModalKeydown(event) {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closePromotion();
+
+            return;
+        }
+
+        if (event.key !== 'Tab') {
+            return;
+        }
+
+        const current = promoButtons.findIndex(({ button }) => button === document.activeElement);
+        const step = event.shiftKey ? -1 : 1;
+        const next = (current + step + promoButtons.length) % promoButtons.length;
+
+        event.preventDefault();
+        promoButtons[next].button.focus();
+    }
+
+    /**
+     * Show the promotion modal for ambiguous pawn moves.
+     *
+     * @param {Array<import('../engine/board.js').Move>} targets - legal promotion moves
+     * @returns {void}
+     */
+    function openPromotion(targets) {
+        pendingPromo = targets;
+
+        for (const [i, PROMO_TYPE] of PROMO_TYPES.entries()) {
+            const { button, icon } = promoButtons[i];
+            const ctx = icon.getContext('2d');
+
+            ctx.clearRect(0, 0, 64, 64);
+            drawPiece(ctx, userColor, PROMO_TYPE, 64);
+            button.setAttribute('aria-label', `Promote to ${PROMO_NAMES[i]}`);
+        }
+
+        modal.hidden = false;
+        promoButtons[0].button.focus();
+    }
+
+    /**
+     * Create the four promotion buttons once.
+     *
+     * @returns {void}
+     */
+    function buildPromoButtons() {
+        for (let i = 0; i < PROMO_TYPES.length; i += 1) {
+            const button = document.createElement('button');
+            const icon = document.createElement('canvas');
+
+            icon.width = 64;
+            icon.height = 64;
+            icon.setAttribute('aria-hidden', 'true');
+            button.append(icon);
+            button.addEventListener('click', () => choosePromotion(i));
+            promoOptions.append(button);
+            promoButtons.push({ button, icon });
+        }
+
+        modal.addEventListener('keydown', onModalKeydown);
+    }
+
+    /**
+     * Step back to the position before the user's last move; when the bot is
+     * to move there, it thinks again immediately.
+     *
+     * @returns {void}
+     */
+    function undo() {
+        if (history.length === 0) {
+            return;
+        }
+
+        gen += 1;
+
+        let keep = 0;
+
+        for (let i = history.length - 1; i >= 0; i -= 1) {
+            if (history[i].mover === userColor) {
+                keep = i;
+                break;
+            }
+        }
+
+        history = history.slice(0, keep);
+        const target = history[history.length - 1];
+        const fen = target === undefined ? startFen : target.fen;
+
+        state = parseFen(fen);
+        hashCounts = new Map([[startFen, 1]]);
+        const walk = parseFen(startFen);
+
+        for (const entry of history) {
+            const move = moveByUci(walk, entry.uci);
+
+            if (move === null) {
+                break;
+            }
+
+            makeMove(walk, move);
+            const seen = fenOf(walk);
+
+            hashCounts.set(seen, (hashCounts.get(seen) ?? 0) + 1);
+        }
+
+        setClock(tcKey);
+
+        if (target !== undefined) {
+            clock.whiteMs = target.whiteMs;
+            clock.blackMs = target.blackMs;
+        }
+
+        result = null;
+        review = null;
+        selected = -1;
+        legalMoves = [];
+        cursorSq = -1;
+
+        const mover = keep % 2 === 0 ? WHITE : BLACK;
+
+        if (mover === userColor) {
+            phase = 'user';
+            setStatus('Your move.');
+            announce('Undone. Your move.');
+        } else {
+            phase = 'botThinking';
+            setStatus('Bot is thinking...');
+            announce('Undone. Bot is thinking.');
+            requestBotMove();
+        }
+
+        render();
+    }
+
+    /**
+     * Reset the resign button to its unarmed label.
+     *
+     * @returns {void}
+     */
+    function disarmResign() {
+        clearTimeout(resignTimer);
+        resignArmed = false;
+        resignBtn.textContent = 'Resign';
+    }
+
+    /**
+     * Two-step resign: first press arms the button, second confirms.
+     *
+     * @returns {void}
+     */
+    function onResignClick() {
+        if (phase === 'over') {
+            return;
+        }
+
+        if (!resignArmed) {
+            resignArmed = true;
+            resignBtn.textContent = 'Resign?';
+            resignTimer = setTimeout(disarmResign, 3_000);
+
+            return;
+        }
+
+        disarmResign();
+        gen += 1;
+        phase = 'over';
+        result = userColor === WHITE ? 'black' : 'white';
+        setStatus(result === 'white' ? 'You resigned. White wins.' : 'You resigned. Black wins.');
+        announce('You resigned. Game over.');
+        render();
+    }
+
+    /**
+     * Reset everything and start a new game.
+     *
+     * @param {object} opts - game setup
+     * @param {string} opts.side - 'white', 'black' or 'random'
+     * @param {string} opts.tcKey - time-control key
+     * @returns {void}
+     */
+    function startGame({ side, tcKey: key }) {
+        gen += 1;
+        disarmResign();
+        pendingPromo = null;
+        modal.hidden = true;
+        let chosen = side;
+
+        if (chosen === 'random') {
+            chosen = Math.random() < 0.5 ? 'white' : 'black';
+        }
+
+        userColor = chosen === 'black' ? BLACK : WHITE;
+        flipped = userColor === BLACK;
+        state = initialState();
+        history = [];
+        hashCounts = new Map([[startFen, 1]]);
+        result = null;
+        review = null;
+        selected = -1;
+        legalMoves = [];
+        cursorSq = -1;
+        setClock(key);
+
+        if (userColor === WHITE) {
+            phase = 'user';
+            setStatus('Your move.');
+            announce('New game. Your move.');
+        } else {
+            phase = 'botThinking';
+            setStatus('Bot is thinking...');
+            announce('New game. Bot is thinking.');
+            requestBotMove();
+        }
+
+        render();
+    }
+
+    /**
+     * Test hook: play a human move programmatically.
+     *
+     * @param {string} uci - move like 'e2e4'
+     * @returns {boolean} true when the move was applied
+     */
+    function playUci(uci) {
+        if (phase !== 'user') {
+            return false;
+        }
+
+        const move = moveByUci(state, uci);
+
+        if (move === null) {
+            return false;
+        }
+
+        commitMove(move);
+
+        return true;
+    }
+
+    /**
+     * Test hook: current controller summary.
+     *
+     * @returns {object} snapshot for headless verification
+     */
+    function snapshot() {
+        return {
+            fen: fenOf(state),
+            turn: state.turn,
+            phase,
+            result,
+            reviewPly: review === null ? null : review.ply,
+            historyLength: history.length,
+            lastMove: history.length === 0
+                ? null
+                : { from: history[history.length - 1].from, to: history[history.length - 1].to },
+        };
+    }
+
+    canvas.addEventListener('click', (event) => {
+        intent(squareOfPointer(event));
+    });
+    canvas.addEventListener('keydown', onCanvasKeydown);
+    worker.addEventListener('message', onWorkerMessage);
+    undoBtn.addEventListener('click', undo);
+    resignBtn.addEventListener('click', onResignClick);
+    newGameBtn.addEventListener('click', () => startGame({ side: sideSelect.value, tcKey: tcSelect.value }));
+
+    buildPromoButtons();
+    globalThis.__chessbot = Object.freeze({ playUci, snapshot });
+    startGame({ side: sideSelect.value, tcKey: tcSelect.value });
+
+    return { startGame, render, playUci, snapshot };
+}
+
+export {
+    createApp,
+};
