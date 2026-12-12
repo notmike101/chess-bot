@@ -35,12 +35,6 @@
         <span class="captured" id="captured-top" aria-label="Pieces captured by the top player"></span>
         <span class="clock" id="clock-top"></span>
       </div>
-      <ol id="move-list" aria-label="Move list"></ol>
-      <div class="player-card" id="card-bottom">
-        <span class="player-name" id="name-bottom"></span>
-        <span class="captured" id="captured-bottom" aria-label="Pieces captured by the bottom player"></span>
-        <span class="clock" id="clock-bottom"></span>
-      </div>
       <div id="new-game-bar">
         <label>Side
           <select id="side-select">
@@ -64,6 +58,7 @@
         <button id="resign-btn" type="button">Resign</button>
         <button id="mute-btn" type="button" aria-pressed="false">Sound: on</button>
       </div>
+      <ol id="move-list" aria-label="Move list"></ol>
       <div id="review-nav" hidden>
         <button id="nav-first" type="button" aria-label="First position">&#x23EE;</button>
         <button id="nav-prev" type="button" aria-label="Previous position">&#x25C0;</button>
@@ -74,6 +69,11 @@
         <button id="copy-link-btn" type="button">Copy link</button>
         <button id="copy-pgn-btn" type="button">Copy PGN</button>
         <button id="download-pgn-btn" type="button">Download PGN</button>
+      </div>
+      <div class="player-card" id="card-bottom">
+        <span class="player-name" id="name-bottom"></span>
+        <span class="captured" id="captured-bottom" aria-label="Pieces captured by the bottom player"></span>
+        <span class="clock" id="clock-bottom"></span>
       </div>
       <p id="status" role="status"></p>
     </aside>

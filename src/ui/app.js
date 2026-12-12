@@ -887,8 +887,6 @@ function createApp({ canvas, renderer, onSound }) {
         if (move !== undefined) {
             commitMove(move);
         }
-
-        canvas.focus();
     }
 
     /**
@@ -1192,6 +1190,8 @@ function createApp({ canvas, renderer, onSound }) {
             result,
             reviewPly,
             historyLength: history.length,
+            uciList: history.map((entry) => entry.uci),
+            selectedSq: selected,
             lastMove: history.length === 0
                 ? null
                 : { from: history[history.length - 1].from, to: history[history.length - 1].to },

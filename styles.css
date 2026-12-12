@@ -142,6 +142,15 @@ main {
   min-width: 0;
 }
 
+#panel > #card-top { order: 0; }
+#panel > #move-list { order: 1; }
+#panel > #card-bottom { order: 2; }
+#panel > #new-game-bar { order: 3; }
+#panel > #controls { order: 4; }
+#panel > #review-nav { order: 5; }
+#panel > #share-row { order: 6; }
+#panel > #status { order: 7; }
+
 .player-card {
   display: flex;
   align-items: center;
@@ -175,7 +184,7 @@ main {
 }
 
 .clock-low {
-  color: #f03737;
+  color: #ff6b6b;
 }
 
 #move-list {
