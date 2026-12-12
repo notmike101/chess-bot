@@ -48,6 +48,8 @@ export default [
         rules: {
             /* Node scripts: console output is the interface, not a lint target. */
             'no-console': 'off',
+            /* Node scripts: sequential awaits are deliberate (API rate limits, ordered startup). */
+            'no-await-in-loop': 'off',
         },
     },
     {

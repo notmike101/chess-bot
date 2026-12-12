@@ -21,7 +21,7 @@ import {
 
 /* Contract values (Engine API Contract). */
 const PIECE_VALUES = { 1: 100, 2: 320, 3: 330, 4: 500, 5: 900 };
-const SKILL_DEFAULTS = { blunderChance: 0.12, blunderWindowCp: 80, jitterCp: 10, budgetMs: 400 };
+const SKILL_DEFAULTS = { blunderChance: 0.32, blunderWindowCp: 160, jitterCp: 10, budgetMs: 400 };
 
 /* Search tuning: mate score scale, depth cap, quiescence cap, bishop pair. */
 const MATE = 1_000_000;

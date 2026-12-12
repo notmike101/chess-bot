@@ -7,7 +7,9 @@
     "start": "node server.mjs",
     "lint": "eslint . --max-warnings 0",
     "test": "node --test",
-    "selfplay": "node tools/selfplay.mjs"
+    "selfplay": "node tools/selfplay.mjs",
+    "fetch-games": "node tools/fetch-games.mjs",
+    "calibrate": "node tools/calibrate.mjs"
   },
   "devDependencies": {
     "@eslint/compat": "^2.1.1",
