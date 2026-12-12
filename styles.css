@@ -137,16 +137,25 @@ main {
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+  grid-column: 2;
+  grid-row: 1 / span 3;
 }
 
-#panel > #card-top { order: 0; }
-#panel > #move-list { order: 1; }
-#panel > #card-bottom { order: 2; }
-#panel > #new-game-bar { order: 3; }
-#panel > #controls { order: 4; }
-#panel > #review-nav { order: 5; }
-#panel > #share-row { order: 6; }
-#panel > #status { order: 7; }
+#card-top {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+#board-area {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+#card-bottom {
+  grid-column: 1;
+  grid-row: 3;
+}
+
 
 .player-card {
   display: flex;
@@ -305,11 +314,57 @@ canvas:focus-visible {
 }
 
 @media (max-width: 900px) {
+  header {
+    padding: 8px 12px 4px;
+  }
+
   main {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+    align-items: stretch;
+  }
+
+  #card-top {
+    order: 1;
+    border-radius: 0;
+  }
+
+  #board-area {
+    order: 2;
+  }
+
+  #board-frame {
+    flex: 1;
+  }
+
+  #eval-bar {
+    display: none;
+  }
+
+  #card-bottom {
+    order: 3;
+    border-radius: 0;
+  }
+
+  #panel {
+    order: 4;
+    padding: 8px 12px;
+  }
+
+  #panel > #review-nav {
+    order: -1;
+  }
+
+  #panel > #review-nav button {
+    flex: 1;
+    padding: 12px 0;
+    font-size: 18px;
   }
 
   #board-canvas {
     width: 100%;
+    border-radius: 0;
   }
 }

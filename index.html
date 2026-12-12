@@ -12,6 +12,11 @@
     <h1>Chess Bot <span class="muted">(~1000)</span></h1>
   </header>
   <main>
+    <div class="player-card" id="card-top">
+      <span class="player-name" id="name-top"></span>
+      <span class="captured" id="captured-top" aria-label="Pieces captured by the top player"></span>
+      <span class="clock" id="clock-top"></span>
+    </div>
     <div id="board-area">
       <div id="eval-bar" aria-hidden="true"><div id="eval-fill"></div></div>
       <div id="board-frame">
@@ -29,12 +34,12 @@
         </div>
       </div>
     </div>
+    <div class="player-card" id="card-bottom">
+      <span class="player-name" id="name-bottom"></span>
+      <span class="captured" id="captured-bottom" aria-label="Pieces captured by the bottom player"></span>
+      <span class="clock" id="clock-bottom"></span>
+    </div>
     <aside id="panel" aria-label="Game panel">
-      <div class="player-card" id="card-top">
-        <span class="player-name" id="name-top"></span>
-        <span class="captured" id="captured-top" aria-label="Pieces captured by the top player"></span>
-        <span class="clock" id="clock-top"></span>
-      </div>
       <div id="new-game-bar">
         <label>Side
           <select id="side-select">
@@ -68,11 +73,6 @@
         <button id="copy-link-btn" type="button">Copy link</button>
         <button id="copy-pgn-btn" type="button">Copy PGN</button>
         <button id="download-pgn-btn" type="button">Download PGN</button>
-      </div>
-      <div class="player-card" id="card-bottom">
-        <span class="player-name" id="name-bottom"></span>
-        <span class="captured" id="captured-bottom" aria-label="Pieces captured by the bottom player"></span>
-        <span class="clock" id="clock-bottom"></span>
       </div>
       <p id="status" role="status"></p>
     </aside>
