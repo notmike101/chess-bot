@@ -1007,6 +1007,71 @@ function unmakeMove(state, undo) {
     state.turn = moverColor;
 }
 
+/**
+ * True when neither side has enough material to force a checkmate: bare
+ * kings, or a king plus exactly one bishop or knight against a bare king.
+ * Pairs of minors, rooks, pawns and queens all count as sufficient.
+ *
+ * @param {State} state - position to inspect
+ * @returns {boolean} true when the position is a dead draw by material
+ */
+function insufficientMaterial(state) {
+    let minors = 0;
+
+    for (const piece of state.board) {
+        if (piece === 0 || typeOf(piece) === KING) {
+            continue;
+        }
+
+        const type = typeOf(piece);
+
+        if (type !== BISHOP && type !== KNIGHT) {
+            return false;
+        }
+
+        minors += 1;
+    }
+
+    return minors <= 1;
+}
+
+/**
+ * Classify a position for game-over purposes. Checks mate and stalemate
+ * first, then the fifty-move rule, threefold repetition and insufficient
+ * material, in that order.
+ *
+ * @param {State} state - position to classify
+ * @param {number} repetitionCount - times the current position hash occurred in this game, including now (1 = first occurrence)
+ * @returns {{over: boolean, result: ('white'|'black'|'draw'|null), reason: ('checkmate'|'stalemate'|'fifty'|'threefold'|'insufficient'|null)}} classification of the position
+ */
+function gameOver(state, repetitionCount) {
+    if (generateMoves(state).length === 0) {
+        if (inCheck(state, state.turn)) {
+            return {
+                over: true,
+                result: opposite(state.turn) === WHITE ? 'white' : 'black',
+                reason: 'checkmate',
+            };
+        }
+
+        return { over: true, result: 'draw', reason: 'stalemate' };
+    }
+
+    if (state.halfmove >= 100) {
+        return { over: true, result: 'draw', reason: 'fifty' };
+    }
+
+    if (repetitionCount >= 3) {
+        return { over: true, result: 'draw', reason: 'threefold' };
+    }
+
+    if (insufficientMaterial(state)) {
+        return { over: true, result: 'draw', reason: 'insufficient' };
+    }
+
+    return { over: false, result: null, reason: null };
+}
+
 export {
     WHITE,
     BLACK,
@@ -1041,4 +1106,6 @@ export {
     generateMoves,
     makeMove,
     unmakeMove,
+    gameOver,
+    insufficientMaterial,
 };
