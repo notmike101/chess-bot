@@ -138,7 +138,7 @@ function createApp({ canvas, renderer, onSound }) {
     let cursorSq = -1;
     let drag = null;
     let gen = 0;
-    let tcKey = '5+0';
+    let tcKey = 'unlimited';
     let pendingPromo = null;
     let resignArmed = false;
     let resignTimer = 0;

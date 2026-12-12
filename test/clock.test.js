@@ -50,3 +50,12 @@ test('flag fall and timeout resolution', () => {
     assert.equal(timeoutResult(WHITE, true), 'win');
     assert.equal(timeoutResult(WHITE, false), 'draw');
 });
+
+test('sub-minute bullet controls start and tick', () => {
+    const clock = createClock(TIME_CONTROLS['30s']);
+
+    clock.lastNow = 0;
+    tickClock(clock, WHITE, 1_000);
+    assert.equal(clock.whiteMs, 29_000);
+    assert.equal(clock.blackMs, 30_000);
+});

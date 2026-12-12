@@ -7,9 +7,21 @@ import { BLACK, WHITE } from './engine/board.js';
  */
 const TIME_CONTROLS = {
     unlimited: null,
+    '1+0': { initialMs: 60_000, incrementMs: 0 },
+    '1+1': { initialMs: 60_000, incrementMs: 1_000 },
+    '2+1': { initialMs: 120_000, incrementMs: 1_000 },
+    '30s': { initialMs: 30_000, incrementMs: 0 },
+    '20s+1': { initialMs: 20_000, incrementMs: 1_000 },
+    '3+0': { initialMs: 180_000, incrementMs: 0 },
     '3+2': { initialMs: 180_000, incrementMs: 2_000 },
     '5+0': { initialMs: 300_000, incrementMs: 0 },
+    '5+3': { initialMs: 300_000, incrementMs: 3_000 },
     '10+0': { initialMs: 600_000, incrementMs: 0 },
+    '10+5': { initialMs: 600_000, incrementMs: 5_000 },
+    '15+10': { initialMs: 900_000, incrementMs: 10_000 },
+    '20+0': { initialMs: 1_200_000, incrementMs: 0 },
+    '30+0': { initialMs: 1_800_000, incrementMs: 0 },
+    '60+0': { initialMs: 3_600_000, incrementMs: 0 },
 };
 
 /**

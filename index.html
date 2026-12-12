@@ -50,10 +50,28 @@
         </label>
         <label>Time
           <select id="tc-select">
-            <option value="unlimited">Unlimited</option>
-            <option value="3+2">3 + 2</option>
-            <option value="5+0" selected>5 + 0</option>
-            <option value="10+0">10 + 0</option>
+            <option value="unlimited" selected>Unlimited</option>
+            <optgroup label="Bullet">
+              <option value="1+0">1 min</option>
+              <option value="1+1">1 + 1</option>
+              <option value="2+1">2 + 1</option>
+              <option value="30s">30 sec</option>
+              <option value="20s+1">20 sec + 1</option>
+            </optgroup>
+            <optgroup label="Blitz">
+              <option value="3+0">3 min</option>
+              <option value="3+2">3 + 2</option>
+              <option value="5+0">5 min</option>
+              <option value="5+3">5 + 3</option>
+            </optgroup>
+            <optgroup label="Rapid">
+              <option value="10+0">10 min</option>
+              <option value="10+5">10 + 5</option>
+              <option value="15+10">15 + 10</option>
+              <option value="20+0">20 min</option>
+              <option value="30+0">30 min</option>
+              <option value="60+0">60 min</option>
+            </optgroup>
           </select>
         </label>
         <button id="new-game-btn" type="button">New game</button>

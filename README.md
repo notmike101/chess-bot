@@ -8,7 +8,7 @@ Play it live: https://notmike101.github.io/chess-bot/
 
 ## What it does
 
-- **Play the engine** at selectable skill and time controls (unlimited, 3+2, 5+0, 10+0).
+- **Play the engine** at selectable skill and time controls: unlimited (default) plus chess.com-style bullet (30 sec–2 min), blitz (3–5 min) and rapid (10–60 min) presets.
 - **Share any game by URL**: the whole state lives in a `#g=` hash fragment, so a
   link is the save file. Shared links open in review mode.
 - **Human-like play**: the bot's blunder window and jitter are calibrated against
