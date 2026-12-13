@@ -3,8 +3,9 @@
 ## Project Overview
 
 Browser chess bot: play the engine in a WebGPU-rendered board UI, or replay shared
-games carried entirely in the URL hash. Vite dev server is the only way to run the
-app — there is no build script, no backend, and no persistence. Node-side `tools/`
+games carried entirely in the URL hash. The app runs from the Vite dev server;
+`npm run build` produces the static bundle that the GitHub Pages workflow
+publishes (`dist/` is gitignored). No backend, no persistence. Node-side `tools/`
 scripts run the same engine headlessly for selfplay, calibration, and corpus fetching.
 
 ## Architecture & Data Flow
@@ -58,9 +59,11 @@ scripts run the same engine headlessly for selfplay, calibration, and corpus fet
 - `npm install` — **keep `.npmrc`** (`legacy-peer-deps=true`); peer ranges of
   eslint-plugin-import and @notmike101 configs do not overlap, install fails without it.
 - `npm run dev` (or `start`) — Vite dev server, port 8123, `strictPort`, `host: true`.
-  There is **no build script**; never run `npm run build`.
+- `npm run build` — `vite build` → `dist/` (gitignored; never committed). The GitHub
+  Pages workflow (`.github/workflows/pages.yml`) runs it on pushes to `master` and
+  publishes the site.
 - `npm run lint` — `eslint . --max-warnings 0`; warnings fail.
-- `npm test` — `vitest run` (38 tests).
+- `npm test` — `vitest run` (49 tests across 8 files).
 - `npm run selfplay` — engine-vs-engine regression; env `GAMES` (10), `BUDGET_MS` (100), `SEED` (1).
 - `npm run fetch-games` — corpus download into `data/games/`; env `MONTHS` (12), `PLAYER`.
 - `npm run calibrate` — skill-parameter grid search; env `GAME_LIMIT`, `PLIES`,
@@ -108,7 +111,8 @@ scripts run the same engine headlessly for selfplay, calibration, and corpus fet
 
 - Node ≥ 22.12 in practice (vite 8 / vitest 5 engine ranges; no `engines` field).
 - npm only (package-lock v3 is the sole lockfile); do not switch to pnpm/yarn.
-- No TypeScript, no CI, no coverage tooling; the gates are the manual commands above.
+- No TypeScript, no coverage tooling; the gates are the manual commands above. The
+  only CI is the GitHub Pages workflow, which builds and publishes the site.
 - The UI hard-requires WebGPU (`navigator.gpu`); headless verification needs
   Chromium with `--enable-unsafe-swiftshader`.
 
@@ -126,5 +130,5 @@ scripts run the same engine headlessly for selfplay, calibration, and corpus fet
   dev server on 8123, board center math `x = rect.left + (file + 0.5) * cell`,
   `y = rect.top + (8 - rank1 + 0.5) * cell`, cache-busting URLs for fresh documents.
 - Gates before any commit, run after the last edit: `npm run lint` (0 warnings),
-  `npm test` (38/38), `npm run selfplay` (≥ 9/10).
+  `npm test` (49/49), `npm run selfplay` (≥ 9/10).
 - `docs/superpowers/` plan and spec claim `node --test` — stale; the runner is vitest.
