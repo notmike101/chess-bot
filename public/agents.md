@@ -45,6 +45,7 @@ You -> page (POST body):
 3. POST `{"v":1,"type":"move","uci":<choice>}`.
 4. Wait for the next `state`; on `error` with `code: "illegal"`, pick another move from the latest `legal`.
 5. On `gameover`, stop.
+6. If your stream drops, reconnect to `GET /agent/events` and send `{"v":1,"type":"ping"}` to get the current `state` before continuing.
 
 ## Safeguards the site enforces
 
