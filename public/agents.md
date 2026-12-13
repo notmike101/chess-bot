@@ -47,6 +47,8 @@ You -> page (POST body):
 5. On `gameover`, stop.
 6. If your stream drops, reconnect to `GET /agent/events` and send `{"v":1,"type":"ping"}` to get the current `state` before continuing.
 
+Note: on `https` origins, Chrome 142+ requires a Local Network Access grant before the page can reach `http://127.0.0.1:8787` — the browser asks; allow it. On local `http` origins no prompt appears.
+
 ## Safeguards the site enforces
 
 - Moves are checked against the engine's live legal-move list; illegal UCI -> `error`, no state change.
