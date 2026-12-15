@@ -46,12 +46,14 @@ function navPly(current, total, action) {
  * @param {Array<{white: string, black?: string}>} sanPairs - one entry per full move
  * @param {number} currentPly - highlighted ply (0 = start, no button)
  * @param {function(number): void} onPlyClick - click handler, or null in live mode
- * @param {boolean} [autoScroll=true] - scroll the newest button into view
+ * @param {boolean} [autoScroll=true] - keep the highlighted move in view
  * @returns {void}
  */
 function renderMoveList(listEl, sanPairs, currentPly, onPlyClick, autoScroll = true) {
+    const scrollTop = listEl.scrollTop;
+    let currentRow = null;
+
     listEl.replaceChildren();
-    let lastButton = null;
 
     /**
      * Append one side's SAN button to the current row.
@@ -76,6 +78,7 @@ function renderMoveList(listEl, sanPairs, currentPly, onPlyClick, autoScroll = t
 
         if (ply === currentPly) {
             button.setAttribute('aria-current', 'true');
+            currentRow = listEl.lastElementChild;
         }
 
         if (onPlyClick !== null) {
@@ -83,7 +86,6 @@ function renderMoveList(listEl, sanPairs, currentPly, onPlyClick, autoScroll = t
         }
 
         listEl.lastElementChild.append(button);
-        lastButton = button;
     };
 
     for (const [i, sanPair] of sanPairs.entries()) {
@@ -99,8 +101,21 @@ function renderMoveList(listEl, sanPairs, currentPly, onPlyClick, autoScroll = t
         addSide(sanPair.black, i * 2 + 2, i + 1, 'Black');
     }
 
-    if (autoScroll && lastButton !== null) {
-        lastButton.scrollIntoView({ block: 'nearest' });
+    if (!autoScroll) {
+        return;
+    }
+
+    listEl.scrollTop = currentPly === 0 ? 0 : scrollTop;
+
+    if (currentRow !== null) {
+        const listRect = listEl.getBoundingClientRect();
+        const rowRect = currentRow.getBoundingClientRect();
+
+        if (rowRect.top < listRect.top) {
+            listEl.scrollTop += rowRect.top - listRect.top;
+        } else if (rowRect.bottom > listRect.bottom) {
+            listEl.scrollTop += rowRect.bottom - listRect.bottom;
+        }
     }
 }
 

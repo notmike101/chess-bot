@@ -199,7 +199,6 @@ main {
   padding: 8px;
   background: var(--panel);
   border-radius: 6px;
-  max-height: 32vh;
   overflow-y: auto;
   font-size: 15px;
 }
@@ -332,6 +331,18 @@ canvas:focus-visible {
   border: 0;
 }
 
+@media (width > 900px) {
+  #panel {
+    align-self: stretch;
+  }
+
+  #move-list {
+    flex: 1;
+    min-height: 3rem;
+    contain: size;
+  }
+}
+
 @media (max-width: 900px) {
   header {
     padding: 8px 12px 4px;
@@ -380,6 +391,10 @@ canvas:focus-visible {
     flex: 1;
     padding: 12px 0;
     font-size: 18px;
+  }
+
+  #move-list {
+    max-height: 32vh;
   }
 
   #board-canvas {

@@ -358,13 +358,6 @@ function createApp({ canvas, renderer, onSound }) {
             });
         }
 
-        renderMoveList(
-            moveListEl,
-            sanPairs,
-            reviewPly === null ? history.length : reviewPly,
-            setReview,
-        );
-
         const topColor = opposite(userColor);
         const topCaptured = history
             .filter((entry) => entry.mover === topColor && entry.captured !== 0)
@@ -380,6 +373,12 @@ function createApp({ canvas, renderer, onSound }) {
         setNames(nameTop, nameBottom, { top: 'Chess Bot (~1000)', bottom: 'You' });
         updateReviewUI();
         paintClockFaces();
+        renderMoveList(
+            moveListEl,
+            sanPairs,
+            reviewPly === null ? history.length : reviewPly,
+            setReview,
+        );
     }
 
     /**
