@@ -46,18 +46,30 @@ function b64UrlToBytes(text) {
 }
 
 /**
- * Render a finished game as a PGN string.
+ * Escape text from a share link for use in a PGN tag value.
+ *
+ * @param {string} value - tag value
+ * @returns {string} escaped single-line value
+ */
+function escapePgnTag(value) {
+    return value.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll(/[\n\r]+/g, ' ');
+}
+
+/**
+ * Render a game as a PGN string.
  *
  * @param {object} game - game metadata
  * @param {string} game.dateIso - dotted date, e.g. '2026.12.12'
  * @param {string} game.whiteName - white player name
  * @param {string} game.blackName - black player name
- * @param {string} game.result - '1-0', '0-1', '0.5-0.5' or '*'
+ * @param {string} game.result - result token from the game or share link
  * @param {string[]} game.sanList - SAN tokens in order
  * @param {string} game.tcLabel - time control label for the tag
  * @returns {string} PGN document
  */
 function toPgn(game) {
+    const result = game.result === '0.5-0.5' ? '1/2-1/2' : game.result;
+    const resultToken = ['1-0', '0-1', '1/2-1/2'].includes(result) ? result : '*';
     const tokens = [];
 
     for (let i = 0; i < game.sanList.length; i += 1) {
@@ -68,7 +80,7 @@ function toPgn(game) {
         tokens.push(game.sanList[i]);
     }
 
-    tokens.push(game.result);
+    tokens.push(resultToken);
 
     const lines = [];
     let line = '';
@@ -90,10 +102,10 @@ function toPgn(game) {
         '[Event "Casual game"]',
         '[Site "Local"]',
         `[Date "${game.dateIso}"]`,
-        `[White "${game.whiteName}"]`,
-        `[Black "${game.blackName}"]`,
-        `[Result "${game.result}"]`,
-        `[TimeControl "${game.tcLabel}"]`,
+        `[White "${escapePgnTag(game.whiteName)}"]`,
+        `[Black "${escapePgnTag(game.blackName)}"]`,
+        `[Result "${resultToken}"]`,
+        `[TimeControl "${escapePgnTag(game.tcLabel)}"]`,
         '',
         ...lines,
         '',

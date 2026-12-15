@@ -140,7 +140,7 @@ function createApp({ canvas, renderer, onSound }) {
     let result = null;
     let reviewPly = null;
     let reviewTimer = 0;
-    let sharedGame = false;
+    let sharedPayload = null;
     let flipped = false;
     let userColor = WHITE;
     let selected = -1;
@@ -388,11 +388,12 @@ function createApp({ canvas, renderer, onSound }) {
      */
     function updateReviewUI() {
         const reviewing = reviewPly !== null;
+        const sharedGame = sharedPayload !== null;
 
         reviewNav.hidden = !reviewing && !sharedGame && !(phase === 'over' && history.length > 0);
         navPlayBtn.disabled = history.length === 0;
         navPlayBtn.textContent = reviewTimer === 0 ? 'Play' : 'Pause';
-        shareRow.hidden = !(phase === 'over' || (reviewing && !sharedGame));
+        shareRow.hidden = !reviewing && !sharedGame && phase !== 'over';
         resignBtn.disabled = phase === 'setup';
 
         if (reviewing) {
@@ -1306,7 +1307,7 @@ function createApp({ canvas, renderer, onSound }) {
         result = null;
         reviewPly = null;
         lowtimeFired.clear();
-        sharedGame = false;
+        sharedPayload = null;
         selected = -1;
         legalMoves = [];
         cursorSq = -1;
@@ -1413,6 +1414,10 @@ function createApp({ canvas, renderer, onSound }) {
      * @returns {object} payload {v, tc, result, white, black, moves}
      */
     function sharePayload() {
+        if (sharedPayload !== null) {
+            return sharedPayload;
+        }
+
         let resultTok = '*';
 
         switch (result) {
@@ -1450,13 +1455,15 @@ function createApp({ canvas, renderer, onSound }) {
      * @returns {object} game metadata for toPgn
      */
     function pgnGame() {
+        const { white, black, result: gameResult, tc } = sharePayload();
+
         return {
-            dateIso: new Date().toISOString().slice(0, 10).replaceAll('-', '.'),
-            whiteName: userColor === WHITE ? 'You' : 'Chess Bot (~1000)',
-            blackName: userColor === WHITE ? 'Chess Bot (~1000)' : 'You',
-            result: sharePayload().result,
+            dateIso: sharedPayload === null ? new Date().toISOString().slice(0, 10).replaceAll('-', '.') : '????.??.??',
+            whiteName: white,
+            blackName: black,
+            result: gameResult,
             sanList: history.map((entry) => entry.san),
-            tcLabel: tcKey,
+            tcLabel: tc,
         };
     }
 
@@ -1540,7 +1547,7 @@ function createApp({ canvas, renderer, onSound }) {
             return false;
         }
 
-        sharedGame = true;
+        sharedPayload = payload;
         phase = 'shared';
         setStatus('Viewing a shared game.');
         setReview(0);
@@ -1570,7 +1577,7 @@ function createApp({ canvas, renderer, onSound }) {
     resignBtn.addEventListener('click', onResignClick);
     newGameBtn.addEventListener('click', () => startGame({ side: sideSelect.value, tcKey: tcSelect.value }));
     reviewLiveBtn.addEventListener('click', () => {
-        if (sharedGame) {
+        if (sharedPayload !== null) {
             location.href = location.pathname;
         } else {
             setReview(null);

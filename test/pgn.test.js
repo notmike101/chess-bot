@@ -30,6 +30,15 @@ test('share link round-trips', () => {
     assert.deepEqual(decodeShare(hash), payload);
 });
 
+test('PGN escapes shared player names and converts the legacy draw token', () => {
+    const pgn = toPgn({ ...GAME, whiteName: 'Ada "Ace"\r\nLee', blackName: 'B\\C', result: '0.5-0.5' });
+
+    assert.ok(pgn.includes(String.raw`[White "Ada \"Ace\" Lee"]`));
+    assert.ok(pgn.includes(String.raw`[Black "B\\C"]`));
+    assert.ok(pgn.includes('[Result "1/2-1/2"]'));
+    assert.ok(pgn.endsWith('Bb5 1/2-1/2\n'));
+});
+
 test('malformed share hashes decode to null', () => {
     assert.equal(decodeShare('#g=!!!not-base64%%%'), null);
     assert.equal(decodeShare('#g='), null);
