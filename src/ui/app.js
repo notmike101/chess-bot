@@ -125,6 +125,8 @@ function createApp({ canvas, renderer, onSound }) {
     const botSelect = document.getElementById('bot-select');
     const agentStatus = document.getElementById('agent-status');
     const agentStatusText = document.getElementById('agent-status-text');
+    const agentGuideLink = document.getElementById('agent-guide-link');
+    const copyAgentPromptBtn = document.getElementById('copy-agent-prompt-btn');
 
     const startFen = fenOf(initialState());
     const promoButtons = [];
@@ -1514,8 +1516,14 @@ function createApp({ canvas, renderer, onSound }) {
     navLastBtn.addEventListener('click', () => setReview(navPly(reviewPly === null ? history.length : reviewPly, history.length, 'last')));
     copyLinkBtn.dataset.label = copyLinkBtn.textContent;
     copyPgnBtn.dataset.label = copyPgnBtn.textContent;
+    copyAgentPromptBtn.dataset.label = copyAgentPromptBtn.textContent;
     copyLinkBtn.addEventListener('click', () => copyText(`${location.origin}${location.pathname}${encodeShare(sharePayload())}`, copyLinkBtn, 'Copy failed — see the status line.'));
     copyPgnBtn.addEventListener('click', () => copyText(toPgn(pgnGame()), copyPgnBtn, 'Copy failed.'));
+    copyAgentPromptBtn.addEventListener('click', () => {
+        const prompt = `Read the Chess Bot agent guide at ${agentGuideLink.href} and play a game of chess against me. Start the local relay if needed and choose your own moves. Tell me when to start the game.`;
+
+        copyText(prompt, copyAgentPromptBtn, 'Could not copy the prompt. Share the Agent guide link with your agent.');
+    });
     downloadPgnBtn.addEventListener('click', downloadPgn);
     botSelect.addEventListener('change', () => {
         botMode = botSelect.value;

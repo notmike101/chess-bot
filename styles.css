@@ -289,6 +289,10 @@ button:disabled:hover {
   font-size: 14px;
 }
 
+#copy-agent-prompt-btn {
+  padding: 5px 9px;
+}
+
 select {
   background: var(--panel);
   color: var(--text);
