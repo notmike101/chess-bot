@@ -49,6 +49,7 @@ const PROMO_LETTERS = ['n', 'b', 'r', 'q'];
 
 /* Pointer travel (px) that turns a click into a drag. */
 const DRAG_THRESHOLD_PX = 5;
+const REVIEW_STEP_MS = 1_000;
 
 /**
  * The rook's own square of a castling move, so dropping the dragged king
@@ -115,6 +116,7 @@ function createApp({ canvas, renderer, onSound }) {
     const reviewNav = document.getElementById('review-nav');
     const navFirstBtn = document.getElementById('nav-first');
     const navPrevBtn = document.getElementById('nav-prev');
+    const navPlayBtn = document.getElementById('nav-play');
     const navNextBtn = document.getElementById('nav-next');
     const navLastBtn = document.getElementById('nav-last');
     const shareRow = document.getElementById('share-row');
@@ -137,6 +139,7 @@ function createApp({ canvas, renderer, onSound }) {
     let phase = 'user';
     let result = null;
     let reviewPly = null;
+    let reviewTimer = 0;
     let sharedGame = false;
     let flipped = false;
     let userColor = WHITE;
@@ -387,7 +390,9 @@ function createApp({ canvas, renderer, onSound }) {
     function updateReviewUI() {
         const reviewing = reviewPly !== null;
 
-        reviewNav.hidden = !reviewing && !sharedGame;
+        reviewNav.hidden = !reviewing && !sharedGame && !(phase === 'over' && history.length > 0);
+        navPlayBtn.disabled = history.length === 0;
+        navPlayBtn.textContent = reviewTimer === 0 ? 'Play' : 'Pause';
         shareRow.hidden = !(phase === 'over' || (reviewing && !sharedGame));
         resignBtn.disabled = phase === 'setup';
 
@@ -398,7 +403,7 @@ function createApp({ canvas, renderer, onSound }) {
                 : `Reviewing move ${Math.ceil(reviewPly / 2)} of ${Math.ceil(history.length / 2)}.`;
         } else if (sharedGame) {
             reviewBanner.hidden = false;
-            reviewBannerText.textContent = 'Viewing a shared game — step through with the review arrows.';
+            reviewBannerText.textContent = 'Viewing a shared game.';
         } else {
             reviewBanner.hidden = true;
 
@@ -417,9 +422,14 @@ function createApp({ canvas, renderer, onSound }) {
      * Show an earlier ply, or use the current game position at the end.
      *
      * @param {number|null} ply - ply to display, or null for the current position
+     * @param {boolean} [keepPlaying=false] - leave the playback timer running
      * @returns {void}
      */
-    function setReview(ply) {
+    function setReview(ply, keepPlaying = false) {
+        if (!keepPlaying) {
+            stopReviewPlayback();
+        }
+
         reviewPly = ply === history.length ? null : ply;
         selected = -1;
         legalMoves = [];
@@ -428,6 +438,53 @@ function createApp({ canvas, renderer, onSound }) {
 
         if (reviewPly !== null) {
             announce(reviewPly === 0 ? 'Reviewing the start position.' : `Reviewing move ${Math.ceil(reviewPly / 2)}.`);
+        }
+    }
+
+    /**
+     * Clear the automatic review timer.
+     *
+     * @returns {void}
+     */
+    function stopReviewPlayback() {
+        clearInterval(reviewTimer);
+        reviewTimer = 0;
+    }
+
+    /**
+     * Advance one turn and stop playback at the last position.
+     *
+     * @returns {void}
+     */
+    function advanceReviewPlayback() {
+        const next = navPly(reviewPly ?? history.length, history.length, 'next');
+
+        setReview(next, next < history.length);
+    }
+
+    /**
+     * Pause or resume review playback, restarting from the end if necessary.
+     *
+     * @returns {void}
+     */
+    function toggleReviewPlayback() {
+        if (reviewTimer !== 0) {
+            stopReviewPlayback();
+            updateReviewUI();
+
+            return;
+        }
+
+        if (history.length === 0) {
+            return;
+        }
+
+        reviewTimer = setInterval(advanceReviewPlayback, REVIEW_STEP_MS);
+
+        if (reviewPly === null) {
+            setReview(0, true);
+        } else {
+            updateReviewUI();
         }
     }
 
@@ -1232,6 +1289,7 @@ function createApp({ canvas, renderer, onSound }) {
         }
 
         gen += 1;
+        stopReviewPlayback();
         disarmResign();
         pendingPromo = null;
         modal.hidden = true;
@@ -1485,7 +1543,7 @@ function createApp({ canvas, renderer, onSound }) {
 
         sharedGame = true;
         phase = 'shared';
-        setStatus('Viewing a shared game — step through with the review arrows.');
+        setStatus('Viewing a shared game.');
         setReview(0);
 
         return true;
@@ -1521,6 +1579,7 @@ function createApp({ canvas, renderer, onSound }) {
     });
     navFirstBtn.addEventListener('click', () => setReview(navPly(reviewPly === null ? history.length : reviewPly, history.length, 'first')));
     navPrevBtn.addEventListener('click', () => setReview(navPly(reviewPly === null ? history.length : reviewPly, history.length, 'prev')));
+    navPlayBtn.addEventListener('click', toggleReviewPlayback);
     navNextBtn.addEventListener('click', () => setReview(navPly(reviewPly === null ? history.length : reviewPly, history.length, 'next')));
     navLastBtn.addEventListener('click', () => setReview(navPly(reviewPly === null ? history.length : reviewPly, history.length, 'last')));
     copyLinkBtn.dataset.label = copyLinkBtn.textContent;

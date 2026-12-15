@@ -278,6 +278,10 @@ button:disabled:hover {
   color: var(--muted);
 }
 
+#nav-play {
+  inline-size: 5rem;
+}
+
 #agent-status {
   display: flex;
   flex-wrap: wrap;
