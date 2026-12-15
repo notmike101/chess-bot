@@ -253,7 +253,7 @@ function createApp({ canvas, renderer, onSound }) {
      * @returns {import('../engine/board.js').State} position to display
      */
     function viewState() {
-        if (reviewPly === null || reviewPly >= history.length) {
+        if (reviewPly === null) {
             return state;
         }
 
@@ -359,7 +359,7 @@ function createApp({ canvas, renderer, onSound }) {
             moveListEl,
             sanPairs,
             reviewPly === null ? history.length : reviewPly,
-            (ply) => setReview(ply >= history.length ? null : ply),
+            setReview,
         );
 
         const topColor = opposite(userColor);
@@ -414,20 +414,20 @@ function createApp({ canvas, renderer, onSound }) {
     }
 
     /**
-     * Enter or leave review mode at one ply (null returns to the live game).
+     * Show an earlier ply, or use the current game position at the end.
      *
-     * @param {number|null} ply - ply to display, or null for live
+     * @param {number|null} ply - ply to display, or null for the current position
      * @returns {void}
      */
     function setReview(ply) {
-        reviewPly = ply;
+        reviewPly = ply === history.length ? null : ply;
         selected = -1;
         legalMoves = [];
         updatePanels();
         render();
 
-        if (ply !== null) {
-            announce(ply === 0 ? 'Reviewing the start position.' : `Reviewing move ${Math.ceil(ply / 2)}.`);
+        if (reviewPly !== null) {
+            announce(reviewPly === 0 ? 'Reviewing the start position.' : `Reviewing move ${Math.ceil(reviewPly / 2)}.`);
         }
     }
 
@@ -1304,15 +1304,23 @@ function createApp({ canvas, renderer, onSound }) {
      * @returns {boolean} false when a move was illegal
      */
     function loadGame(uciList) {
-        startGame({ side: 'white', tcKey: 'unlimited' });
+        const replay = initialState();
+        const moves = [];
 
         for (const uci of uciList) {
-            const move = moveByUci(state, uci);
+            const move = moveByUci(replay, uci);
 
             if (move === null) {
                 return false;
             }
 
+            moves.push(move);
+            makeMove(replay, move);
+        }
+
+        startGame({ side: 'white', tcKey: 'unlimited' });
+
+        for (const move of moves) {
             applyMove(move);
         }
 
@@ -1470,6 +1478,7 @@ function createApp({ canvas, renderer, onSound }) {
     function loadShared(payload) {
         if (!loadGame(payload.moves)) {
             console.warn('Ignoring shared game with illegal moves.');
+            setStatus('This shared game contains an illegal move and could not be opened.');
 
             return false;
         }
