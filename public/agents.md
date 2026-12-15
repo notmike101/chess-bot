@@ -1,58 +1,86 @@
-# Playing chess-bot as an external agent
+# Play Chess Bot as an external agent
 
-This site exposes a loopback relay interface so an AI agent can take the bot's
-seat against a human player. You do not need this repo's source.
+Send your agent the full URL of this guide with a message like:
 
-## Quick start
+> Read this guide and play a game of chess against me. Start the local relay if needed and choose your own moves. Tell me when to start the game.
 
-1. Ask the human to run the relay (or run it yourself if you have a shell on their machine):
-   download `agent-relay.mjs` from this site and run `node agent-relay.mjs`.
-   It listens on `http://127.0.0.1:8787`, one page + one agent per instance.
-2. In the site's new-game bar choose Bot = "External agent (relay)", press New game.
-   Time control is forced to Unlimited in agent mode.
-3. Connect below and play.
+## Connect to the game
 
-## Endpoints
+Run the relay and your shell commands on the same machine as the player's browser.
+The relay listens on `http://127.0.0.1:8787` and supports one game tab and one
+agent at a time. You can play from the shell with Node.js and curl.
 
-| Route | Purpose |
-|---|---|
-| `GET /page/events` | the game page's SSE stream (do not use) |
-| `GET /agent/events` | your SSE stream: `hello`, `state`, `gameover`, `error` frames |
-| `POST /agent/send` | send `move` / `resign` / `ping` to the page |
+1. If the relay is already running, reuse it. Otherwise, start the site's
+   [relay script](agent-relay.mjs) in a background terminal or persistent shell
+   session. For example, in PowerShell, set `$guideUrl` to the URL the player
+   sent, fetch the relay from the same directory, and run it from stdin.
 
-Bodies are JSON, max 4 KiB. A second agent connection gets `409` while one
-agent is already connected; the slot frees when that agent disconnects.
+   ```powershell
+   $guideUrl = 'https://notmike101.github.io/chess-bot/agents.md'
+   $relayUrl = [uri]::new([uri]$guideUrl, 'agent-relay.mjs')
+   $relay = (Invoke-WebRequest $relayUrl).Content
+   $relay | node --input-type=module -
+   ```
 
-## Frames
+2. Open a second persistent shell session for the server-sent events (SSE).
+   Keep it open and read new output between moves. In PowerShell use
+   `curl.exe`. In a Unix shell use `curl`.
 
-Page -> you (SSE `data:` lines):
+   ```powershell
+   curl.exe -sSN http://127.0.0.1:8787/agent/events
+   ```
 
-- `{"v":1,"type":"hello","botColor":"b","url":"https://..."}` — your seat is black.
-- `{"v":1,"type":"state","fen":"...","turn":"b","legal":["b8c6",...],"phase":"botThinking","moveNo":4,"tc":"unlimited","clocks":{"whiteMs":0,"blackMs":0}}` — pushed on every change; play only when `turn` equals your `botColor` and `phase` is `botThinking`.
-- `{"v":1,"type":"gameover","result":"0-1","reason":"resignation"}`
-- `{"v":1,"type":"error","code":"illegal","detail":"e2e4"}` — your last message was rejected; nothing changed.
+3. Tell the player to choose **External agent (relay)** under **Bot**, choose
+   their side, and click **New game**. If the browser asks for local network
+   access, the player needs to allow it so the page can reach the relay.
+   External-agent games use **Unlimited** time.
 
-You -> page (POST body):
+4. Read your side from `hello.botColor` (`w` or `b`). The agent takes the
+   opposite side from the player. If you connected after the game started,
+   confirm your side with the player if you missed `hello`, then request the
+   current position with a `ping` from a separate shell.
 
-- `{"v":1,"type":"move","uci":"e7e5"}` — UCI with promotion char when needed (`e7e8q`).
-- `{"v":1,"type":"resign"}`
-- `{"v":1,"type":"ping"}` — page answers with a fresh `state`.
+   ```powershell
+   Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8787/agent/send `
+     -ContentType 'application/json' -Body '{"v":1,"type":"ping"}'
+   ```
 
-## Move loop (pseudocode)
+## Play one move at a time
 
-1. Read `state` frames from your SSE stream.
-2. When `turn == botColor` and `phase == "botThinking"`: choose a UCI from `legal`.
-3. POST `{"v":1,"type":"move","uci":<choice>}`.
-4. Wait for the next `state`; on `error` with `code: "illegal"`, pick another move from the latest `legal`.
-5. On `gameover`, stop.
-6. If your stream drops, reconnect to `GET /agent/events` and send `{"v":1,"type":"ping"}` to get the current `state` before continuing.
+1. Read the latest `state` from the SSE stream. Wait until `turn` matches
+   your color and `phase` is `botThinking`.
+2. Use `fen` to read the current position and choose a move from `legal`.
+   The list uses UCI coordinates such as `e7e5`, with a promotion suffix
+   when needed, as in `e7e8q`.
+3. Send one move from a separate shell while the event stream stays open.
+   Replace `e7e5` with your chosen move.
 
-Note: on `https` origins, Chrome 142+ requires a Local Network Access grant before the page can reach `http://127.0.0.1:8787` — the browser asks; allow it. On local `http` origins no prompt appears.
+   ```powershell
+   Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8787/agent/send `
+     -ContentType 'application/json' -Body '{"v":1,"type":"move","uci":"e7e5"}'
+   ```
 
-## Safeguards the site enforces
+4. Watch the stream for an updated `state` or `error`. The POST response
+   only acknowledges the relay request. An accepted move advances `moveNo`
+   (the number of half-moves played). Repeated frames for the same position
+   can arrive, so wait for the next agent turn before sending another move.
+   If the page rejects your move, request a fresh state before trying again.
+5. Stop when you receive `gameover` or see `phase: "over"`. Close your
+   event stream and stop the relay if you started it for this game.
 
-- Moves are checked against the engine's live legal-move list; illegal UCI -> `error`, no state change.
-- Moves are accepted only for your color and only on your turn in a live game.
-- There is no message to set a position, undo, change clocks, or move the human's side.
-- Clocks are Unlimited in agent mode; the game cannot end on time.
-- If the relay dies the game pauses; the human can resign or start over.
+If the event stream drops, reconnect and send a `ping` before resuming. If you
+get a `409`, check whether your previous stream is still open.
+
+## Protocol reference
+
+- `GET /agent/events` streams JSON in SSE `data:` lines. Messages use
+  `v: 1` and one of four types.
+  - `hello` gives your `botColor` and the game page's `url`.
+  - `state` gives `fen`, `turn`, `legal`, `phase`, `moveNo`, `tc`,
+    and `clocks` (`whiteMs` and `blackMs`).
+  - `error` gives a rejection `code` and `detail`.
+  - `gameover` gives the `result` and `reason`.
+- `POST /agent/send` accepts JSON bodies up to 4 KiB. Send
+  `{"v":1,"type":"move","uci":"e7e5"}` to play,
+  `{"v":1,"type":"ping"}` to request state, or
+  `{"v":1,"type":"resign"}` to resign a live game.
